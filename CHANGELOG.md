@@ -5,6 +5,20 @@ Dates are ISO-8601. Pre-1.0 minor bumps may include behaviour-breaking
 changes; see `audit/03-remediation-plan.md` for the multi-tranche plan
 these releases are executing against.
 
+## [1.7.0] — 2026-12-28 — `gsc_delete_site` needs `confirm=true`
+
+### Changed (breaking)
+
+- **`gsc_delete_site` now requires `confirm=true`.** It used to remove a
+  property in one call, with nothing to stop a mistaken or mis-targeted one,
+  and a removed client property often has to be re-added and re-verified by
+  the client. Without `confirm=true` it now resolves the account as a real
+  call would, removes nothing, and returns a JSON error with
+  `error_code: "CONFIRMATION_REQUIRED"` naming the site and the account.
+  Callers that delete sites must add the flag.
+- The success message now names the account that was used. The 404 message and
+  the other errors are unchanged.
+
 ## [1.6.2] — 2026-12-28 — bound the MCP SDK below 2.0
 
 No behaviour change: the server code is identical to 1.6.1.

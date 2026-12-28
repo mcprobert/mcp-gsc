@@ -89,8 +89,8 @@ class TestDeleteSite:
         service = MagicMock()
         service.sites.return_value.delete.return_value.execute.return_value = None
         monkeypatch.setattr(gsc_server, "get_gsc_service", lambda: service)
-        out = await gsc_delete_site("sc-domain:example.com")
-        assert "has been removed" in out
+        out = await gsc_delete_site("sc-domain:example.com", confirm=True)
+        assert out == "Site sc-domain:example.com has been removed from Search Console (account: test)."
 
     async def test_404_idempotent_not_found_message(self, monkeypatch):
         """404 → nothing to delete. Should NOT render as an envelope;
@@ -98,7 +98,7 @@ class TestDeleteSite:
         service = MagicMock()
         service.sites.return_value.delete.return_value.execute.side_effect = _mock_http_error(404)
         monkeypatch.setattr(gsc_server, "get_gsc_service", lambda: service)
-        out = await gsc_delete_site("sc-domain:example.com")
+        out = await gsc_delete_site("sc-domain:example.com", confirm=True)
         assert "was not found" in out
         assert "Error:" not in out
 
@@ -108,7 +108,7 @@ class TestDeleteSite:
             403, message="denied"
         )
         monkeypatch.setattr(gsc_server, "get_gsc_service", lambda: service)
-        out = await gsc_delete_site("sc-domain:example.com")
+        out = await gsc_delete_site("sc-domain:example.com", confirm=True)
         assert out.startswith("Error: HTTP 403")
         # v1.2.0: 403 hint points to gsc_whoami / gsc_list_accounts
         # (replacements for the deprecated gsc_get_active_account surface).
@@ -123,8 +123,90 @@ class TestDeleteSite:
         service = MagicMock()
         service.sites.return_value.delete.return_value.execute.side_effect = http_err
         monkeypatch.setattr(gsc_server, "get_gsc_service", lambda: service)
-        out = await gsc_delete_site("sc-domain:example.com")
+        out = await gsc_delete_site("sc-domain:example.com", confirm=True)
         assert "Retry-after: 45s" in out
+
+
+def _configure_accounts(monkeypatch, **properties):
+    """Manifest + warm property cache, so the real resolver runs without
+    network. Returns one mock service per alias."""
+    accounts_dir = Path(gsc_server.ACCOUNTS_DIR)
+    (accounts_dir / "accounts.json").write_text(json.dumps({
+        "accounts": {a: {"alias": a, "token_file": "t"} for a in properties},
+    }))
+    for alias, sites in properties.items():
+        gsc_server._account_property_state[alias] = "ok"
+        gsc_server._account_properties[alias] = set(sites)
+
+    async def _no_discovery(alias, *, force_refresh=False):
+        return None
+    monkeypatch.setattr(gsc_server, "_ensure_property_cache", _no_discovery)
+    services = {a: MagicMock() for a in properties}
+    monkeypatch.setattr(
+        gsc_server, "_build_service_noninteractive", lambda alias: (services[alias], None),
+    )
+    return services
+
+
+class TestDeleteSiteConfirm:
+    """v1.7.0: no delete without an explicit confirm=True."""
+
+    SITE = "sc-domain:example.com"
+
+    @pytest.mark.parametrize("kwargs", [{}, {"confirm": False}, {"confirm": None}, {"confirm": "true"}])
+    async def test_without_confirm_refuses_and_names_the_target(self, monkeypatch, kwargs):
+        services = _configure_accounts(monkeypatch, a=[self.SITE], b=["sc-domain:other.com"])
+        out = await gsc_delete_site(self.SITE, **kwargs)
+        assert out["ok"] is False
+        assert out["tool"] == "gsc_delete_site"
+        assert out["error_code"] == "CONFIRMATION_REQUIRED"
+        assert out["category"] == "policy"
+        assert out["message"] == (
+            "This removes sc-domain:example.com from Search Console for account a. "
+            "Re-run with confirm=true to proceed."
+        )
+        assert out["retryable"] is False
+        assert out["details"] == {"site_url": self.SITE, "account_alias": "a"}
+        for service in services.values():
+            assert service.mock_calls == []  # no API call of any kind
+
+    async def test_confirm_deletes_once_on_the_resolved_account(self, monkeypatch):
+        services = _configure_accounts(monkeypatch, a=[self.SITE], b=["sc-domain:other.com"])
+        out = await gsc_delete_site(self.SITE, confirm=True)
+        services["a"].sites.return_value.delete.assert_called_once_with(siteUrl=self.SITE)
+        services["a"].sites.return_value.delete.return_value.execute.assert_called_once_with()
+        assert services["b"].mock_calls == []
+        assert "has been removed" in out and "account: a" in out
+
+    @pytest.mark.parametrize("confirm", [False, True])
+    @pytest.mark.parametrize("accounts", [
+        {"a": ["sc-domain:other.com"]},
+        {"a": ["sc-domain:example.com"], "b": ["sc-domain:example.com"]},
+    ], ids=["no-account", "ambiguous"])
+    async def test_unresolved_account_returns_resolver_error(self, monkeypatch, accounts, confirm):
+        services = _configure_accounts(monkeypatch, **accounts)
+        with pytest.raises(gsc_server.AccountResolverError) as exc:
+            await gsc_server._resolve_account(self.SITE, None)
+        expected = gsc_server._format_error(
+            exc.value.to_envelope(tool="gsc_delete_site"), response_format="markdown")
+        assert await gsc_delete_site(self.SITE, confirm=confirm) == expected
+        for service in services.values():
+            assert service.mock_calls == []
+
+    async def test_over_mcp_refusal_is_flat_json_and_default_is_safe(self, monkeypatch):
+        services = _configure_accounts(monkeypatch, a=[self.SITE])
+        [content] = await gsc_server.mcp.call_tool("gsc_delete_site", {"site_url": self.SITE})
+        assert json.loads(content.text)["error_code"] == "CONFIRMATION_REQUIRED"
+        assert services["a"].mock_calls == []
+
+    async def test_description_and_schema_state_the_guard(self):
+        [tool] = [t for t in await gsc_server.mcp.list_tools() if t.name == "gsc_delete_site"]
+        assert tool.description.startswith(
+            "Destructive: removes a property from Search Console. Requires confirm=true; "
+            "without it, returns what would be removed and changes nothing."
+        )
+        assert tool.inputSchema["properties"]["confirm"]["default"] is False
+        assert tool.inputSchema["required"] == ["site_url"]
 
 
 class TestGetSiteDetails:

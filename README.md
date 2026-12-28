@@ -2,7 +2,7 @@
 
 A tool that connects [Google Search Console](https://search.google.com/search-console/about) (GSC) with Claude AI, allowing you to analyze your SEO data through natural language conversations. This integration gives you access to property information, search analytics, URL inspection, and sitemap management—all through simple chat with Claude.
 
-**Current version: 1.6.2** (42 tools). What changed and why is in [CHANGELOG.md](CHANGELOG.md); agents should read ["Read this first"](#read-this-first-notes-for-agents) below before quoting any number.
+**Current version: 1.7.0** (42 tools). What changed and why is in [CHANGELOG.md](CHANGELOG.md); agents should read ["Read this first"](#read-this-first-notes-for-agents) below before quoting any number.
 
 ---
 
@@ -74,7 +74,7 @@ Here's what you can ask Claude to do once you've set up this integration:
 | `gsc_list_properties`               | Shows all your GSC properties (now supports `name_contains`)| Nothing - just ask!                                             |
 | `gsc_get_site_details`              | Shows details about a specific site                         | Your website URL                                                |
 | `gsc_add_site`                      | Adds a new site to your GSC properties                      | Your website URL                                                |
-| `gsc_delete_site`                   | Removes a site from your GSC properties                     | Your website URL                                                |
+| `gsc_delete_site`                   | **Destructive.** Removes a site from your GSC properties. Without `confirm=true` it removes nothing and returns `CONFIRMATION_REQUIRED`, naming the site and account | Your website URL and `confirm=true` |
 | `gsc_get_search_analytics`          | Shows top queries and pages with metrics                    | Your website URL and time period                                |
 | `gsc_query`                         | Raw Search Analytics: every API parameter (regex/multi filters, searchAppearance, fresh/hourly data, News/Discover), pagination, client-side sort, `save_to_file` | Your website URL and explicit dates |
 | `gsc_get_advanced_search_analytics` | Search analytics with sorting, filters (incl. regex), pagination and save-to-file | Your website URL, dates and filters |

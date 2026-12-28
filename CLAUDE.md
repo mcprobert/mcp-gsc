@@ -246,6 +246,10 @@ wrapper. These invariants hold across the server:
      `attempts`. v1.4.0 codes: `QUOTA_EXHAUSTED` (daily quota spent;
      `retry_after` = seconds to PT midnight; not retryable), `TIMEOUT`
      (retryable), `JOB_NOT_FOUND` (unknown/evicted inspection job).
+   - `CONFIRMATION_REQUIRED` (v1.7.0, not retryable): `gsc_delete_site`
+     was called without `confirm=True`, so nothing was removed. Adds
+     `category: "policy"`, `message` and `details: {site_url,
+     account_alias}`. Always JSON; the tool's other errors stay markdown.
 3. **Tabular tools** (analytics family, `gsc_get_sitemaps`,
    `gsc_list_sitemaps_enhanced`, `gsc_compare_search_periods`,
    `gsc_batch_url_inspection`) use the

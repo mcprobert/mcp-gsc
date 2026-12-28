@@ -252,6 +252,9 @@ class ErrorCode:
     TIMEOUT = "TIMEOUT"                  # request timed out after every retry
     JOB_NOT_FOUND = "JOB_NOT_FOUND"      # unknown / evicted async job id
 
+    # Policy (new in v1.7.0)
+    CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"  # destructive call without confirm=True
+
 
 # Codes where retrying the identical request is likely to succeed
 # (transient server-side conditions). Agents that do automated retries
@@ -3227,9 +3230,9 @@ async def gsc_delete_site(
     site_url: str,
     *,
     account_alias: Optional[str] = None,
-) -> str:
-    """
-    Remove a site from your Search Console properties.
+    confirm: bool = False,
+) -> Any:
+    """Destructive: removes a property from Search Console. Requires confirm=true; without it, returns what would be removed and changes nothing.
 
     Args:
         site_url: The URL of the site to remove (must be exact match e.g. https://example.com, or https://www.example.com, or https://subdomain.example.com/path/, for domain properties use format: sc-domain:example.com)
@@ -3237,12 +3240,33 @@ async def gsc_delete_site(
             When omitted, auto-resolves from site_url. Pass this when
             multiple configured accounts have access to the same
             property (AMBIGUOUS_ACCOUNT otherwise).
+        confirm: Must be true to remove the property. Otherwise nothing is
+            removed, and a CONFIRMATION_REQUIRED error (JSON) names the site
+            and the account that would act.
     """
     try:
         try:
+            if confirm is not True:
+                alias, _ = await get_gsc_service_for_site(site_url, account_alias)
+                return _format_error(
+                    _make_error_envelope(
+                        error="Confirmation required; nothing was removed.",
+                        hint="Check the site and account in details. Pass account_alias as well to pin the account.",
+                        error_code=ErrorCode.CONFIRMATION_REQUIRED,
+                        tool="gsc_delete_site",
+                        category="policy",
+                        message=(
+                            f"This removes {site_url} from Search Console for account {alias}. "
+                            "Re-run with confirm=true to proceed."
+                        ),
+                        details={"site_url": site_url, "account_alias": alias},
+                    ),
+                    response_format="json",
+                )
+
             def _do(svc):
                 return svc.sites().delete(siteUrl=site_url).execute()
-            await _call_with_stale_retry(
+            alias, _, _ = await _call_with_stale_retry(
                 site_url=site_url,
                 account_alias=account_alias,
                 api_call=_do, step="sites.delete",
@@ -3252,7 +3276,7 @@ async def gsc_delete_site(
                 e.to_envelope(tool="gsc_delete_site"),
                 response_format="markdown",
             )
-        return f"Site {site_url} has been removed from Search Console."
+        return f"Site {site_url} has been removed from Search Console (account: {alias})."
     except HttpError as e:
         # 404 is semantically "nothing to delete" — treat as a
         # clean idempotent no-op rather than a bare error envelope.
