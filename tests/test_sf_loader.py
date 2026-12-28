@@ -198,22 +198,21 @@ class TestDetectEncoding:
 
 class TestParseGscDate:
     def test_today(self):
-        from datetime import datetime
-        assert _parse_gsc_date("today") == datetime.now().date().isoformat()
+        assert _parse_gsc_date("today") == gsc_server._today_pt().isoformat()
 
     def test_yesterday(self):
-        from datetime import datetime, timedelta
-        expected = (datetime.now().date() - timedelta(days=1)).isoformat()
+        from datetime import timedelta
+        expected = (gsc_server._today_pt() - timedelta(days=1)).isoformat()
         assert _parse_gsc_date("yesterday") == expected
 
     def test_n_days_ago_lowercase(self):
-        from datetime import datetime, timedelta
-        expected = (datetime.now().date() - timedelta(days=90)).isoformat()
+        from datetime import timedelta
+        expected = (gsc_server._today_pt() - timedelta(days=90)).isoformat()
         assert _parse_gsc_date("90daysago") == expected
 
     def test_n_days_ago_case_insensitive(self):
-        from datetime import datetime, timedelta
-        expected = (datetime.now().date() - timedelta(days=90)).isoformat()
+        from datetime import timedelta
+        expected = (gsc_server._today_pt() - timedelta(days=90)).isoformat()
         assert _parse_gsc_date("90daysAgo") == expected
 
     def test_iso_date_passthrough(self):
