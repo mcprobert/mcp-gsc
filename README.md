@@ -2,7 +2,7 @@
 
 A tool that connects [Google Search Console](https://search.google.com/search-console/about) (GSC) with Claude AI, allowing you to analyze your SEO data through natural language conversations. This integration gives you access to property information, search analytics, URL inspection, and sitemap management—all through simple chat with Claude.
 
-**Current version: 1.8.0** (42 tools). What changed and why is in [CHANGELOG.md](CHANGELOG.md); agents should read ["Read this first"](#read-this-first-notes-for-agents) below before quoting any number.
+**Current version: 1.9.0** (42 tools). What changed and why is in [CHANGELOG.md](CHANGELOG.md); agents should read ["Read this first"](#read-this-first-notes-for-agents) below before quoting any number.
 
 ---
 
@@ -110,7 +110,7 @@ Here's what you can ask Claude to do once you've set up this integration:
 | `gsc_whoami`                        | Shows which configured account auto-resolves for a given `site_url` | Your website URL |
 | `gsc_switch_account`                | **DEPRECATED in v1.2.0.** Returns `ok:false, error_code:DEPRECATED_TOOL`; pass `account_alias` on each call instead. | — |
 | `gsc_get_active_account`            | **DEPRECATED in v1.2.0.** No more "active account" — use `gsc_whoami(site_url=...)`. | — |
-| `gsc_remove_account`                | Removes a Google account and its credentials                | The alias of the account to remove                              |
+| `gsc_remove_account`                | **Destructive.** Removes a Google account and its stored sign-in. Without `confirm=true` it removes nothing and returns `CONFIRMATION_REQUIRED`, naming the account | The alias of the account to remove and `confirm=true` |
 | `gsc_get_creator_info`              | Who built and maintains this server                         | Nothing                                                         |
 
 *For a complete list of all available tools and their detailed descriptions, ask Claude to "list tools" after setup.*

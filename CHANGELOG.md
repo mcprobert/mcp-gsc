@@ -5,6 +5,28 @@ Dates are ISO-8601. Pre-1.0 minor bumps may include behaviour-breaking
 changes; see `audit/03-remediation-plan.md` for the multi-tranche plan
 these releases are executing against.
 
+## [1.9.0] — 2026-12-28 — account removal needs `confirm=true`
+
+### Changed (breaking)
+
+- **`gsc_remove_account` now requires `confirm=true`.** It used to delete an
+  account and its stored Google sign-in in one call, and getting it back needs
+  a new sign-in. Without `confirm=true` it now changes nothing and returns the
+  same `CONFIRMATION_REQUIRED` JSON error as the other delete tools, naming the
+  account. Callers that remove accounts must add the flag. The messages for an
+  invalid or unknown alias are unchanged.
+
+### Fixed
+
+- **Removing an account no longer leaves its token behind.** Only
+  `accounts/<alias>/` was deleted, so an account whose token is stored
+  elsewhere (alias `legacy`, renamed from `default` by the v1.2.0 migration,
+  keeps `accounts/default/token.json`) was reported as removed while its token
+  stayed on disk. The token named in the manifest is now removed too.
+- A folder is deleted only if it is directly inside the accounts folder and no
+  other account's token is in it. If the token has to stay for either reason,
+  the result says so and gives its path.
+
 ## [1.8.0] — 2026-12-28 — sitemap deletion needs `confirm=true`
 
 ### Changed (breaking)

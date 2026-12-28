@@ -100,7 +100,9 @@ they return the 403 and only invalidate the refused alias's cache.
   resolves for a property without making a real GSC call.
 - `gsc_add_account(alias)` — authenticate a new Google account via
   browser OAuth. Alias `default` is reserved and will be rejected.
-- `gsc_remove_account(alias)` — delete an account and its stored token.
+- `gsc_remove_account(alias, confirm=False)` — delete an account and the
+  token its manifest entry names (which may not be in `accounts/<alias>/`).
+  Needs `confirm=True` (v1.9.0).
 - `gsc_switch_account(alias)` — **DEPRECATED (v1.2.0)**: returns
   `ok:false, error_code:DEPRECATED_TOOL`. Slated for removal in a
   future release.
@@ -254,8 +256,9 @@ wrapper. These invariants hold across the server:
      `confirm=True`, so nothing was removed. Adds `category: "policy"`,
      `message` and `details: {site_url, account_alias}` (plus
      `sitemap_url` for a sitemap); the message asks for `confirm=true`
-     with that `account_alias`. Always JSON; these tools' other errors
-     stay markdown.
+     with that `account_alias`. Since v1.9.0 `gsc_remove_account` does the
+     same, with `details: {account_alias}`. Always JSON; these tools' other
+     errors stay markdown.
 3. **Tabular tools** (analytics family, `gsc_get_sitemaps`,
    `gsc_list_sitemaps_enhanced`, `gsc_compare_search_periods`,
    `gsc_batch_url_inspection`) use the

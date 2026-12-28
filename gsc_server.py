@@ -7060,20 +7060,19 @@ async def gsc_switch_account(alias: str) -> Any:
 
 
 @mcp.tool()
-async def gsc_remove_account(alias: str) -> str:
-    """
-    Removes a Google account and its stored credentials.
+async def gsc_remove_account(alias: str, *, confirm: bool = False) -> Any:
+    """Destructive: removes a Google account and its stored sign-in. Requires confirm=true; without it, returns what would be removed and changes nothing.
 
-    v1.2.2: cleaned up vestigial active-account manipulation that
-    survived the v1.2.0 refactor. Removal now deletes the manifest
-    entry + token directory and nothing else — the resolver picks
-    per-call from site_url, so there's no "active" concept to keep
-    consistent. Any leftover ``active_account`` field in the manifest
-    is dropped on the write here.
+    Using the account again needs a new Google sign-in. If the stored
+    sign-in has to be left on disk (it is outside the accounts folder, or
+    another account uses it), the result says so.
 
     Args:
         alias: The alias of the account to remove. Use `gsc_list_accounts`
             to see available accounts.
+        confirm: Must be true to remove the account. Otherwise nothing is
+            removed, and a CONFIRMATION_REQUIRED error (JSON) names the
+            account.
     """
     try:
         alias = _validate_alias(alias)
@@ -7087,10 +7086,65 @@ async def gsc_remove_account(alias: str) -> str:
             available = ", ".join(sorted(manifest.get("accounts", {}).keys())) or "none"
             return f"Account '{alias}' not found. Available accounts: {available}"
 
-        # Remove account directory on disk.
-        acct_dir = os.path.join(ACCOUNTS_DIR, alias)
-        if os.path.isdir(acct_dir):
-            shutil.rmtree(acct_dir)
+        if confirm is not True:
+            return _format_error(
+                _make_error_envelope(
+                    error="Confirmation required; nothing was removed.",
+                    hint="Check the account in details first; `gsc_list_accounts` "
+                         "shows its email.",
+                    error_code=ErrorCode.CONFIRMATION_REQUIRED,
+                    tool="gsc_remove_account",
+                    category="policy",
+                    message=(
+                        f"This removes the Google account {alias} and its stored sign-in. "
+                        "Using it again needs a new Google sign-in. "
+                        "Re-run with confirm=true to proceed."
+                    ),
+                    details={"account_alias": alias},
+                ),
+                response_format="json",
+            )
+
+        # The token can sit outside accounts/<alias>/: the v1.2.0 migration
+        # renamed alias `default` but left its folder. So remove both that
+        # folder and the one holding the token the manifest entry names, each
+        # only if it is directly inside ACCOUNTS_DIR and no other account's
+        # token is in it. Paths are resolved first, so a symlink can't lead
+        # the removal elsewhere.
+        tokens = {
+            name: os.path.realpath(os.path.join(GSC_STATE_DIR, acct["token_file"]))
+            for name, acct in manifest["accounts"].items() if acct.get("token_file")
+        }
+        token = tokens.pop(alias, None)
+
+        def _other_users(folder: str) -> List[str]:
+            return sorted(
+                name for name, path in tokens.items()
+                if any(p.exists() and os.path.samefile(p, folder) for p in Path(path).parents)
+            )
+
+        folders = [os.path.realpath(os.path.join(ACCOUNTS_DIR, alias))]
+        if token:
+            folders.append(os.path.dirname(token))
+        for folder in folders:
+            if (
+                os.path.isdir(folder)
+                and os.path.samefile(os.path.dirname(folder), ACCOUNTS_DIR)
+                and not _other_users(folder)
+            ):
+                shutil.rmtree(folder)
+
+        outcome = f"Account '{alias}' removed."
+        if token and os.path.exists(token):
+            users = _other_users(os.path.dirname(token))
+            reason = (
+                f"its folder is also used by: {', '.join(users)}" if users
+                else f"it is not in a folder of its own inside {ACCOUNTS_DIR}"
+            )
+            outcome = (
+                f"Account '{alias}' is no longer listed, but its stored sign-in was "
+                f"NOT deleted: {token} was left in place because {reason}."
+            )
 
         # Remove from manifest; also strip the vestigial active_account
         # field if a pre-v1.2.2 run had re-persisted it.
@@ -7104,11 +7158,8 @@ async def gsc_remove_account(alias: str) -> str:
 
         remaining_count = len(manifest.get("accounts", {}))
         if remaining_count == 0:
-            return (
-                f"Account '{alias}' removed. No accounts configured; "
-                f"run gsc_add_account to add one."
-            )
-        return f"Account '{alias}' removed. {remaining_count} account(s) remaining."
+            return f"{outcome} No accounts configured; run gsc_add_account to add one."
+        return f"{outcome} {remaining_count} account(s) remaining."
     except Exception as e:
         return _format_error(
             _make_error_envelope(
