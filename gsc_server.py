@@ -1608,10 +1608,11 @@ def _invalidate_property_cache(alias: str) -> None:
     """Drop the alias's cached property snapshot so the next resolver
     lookup will rediscover from the Google API.
 
-    Called from two sites where the cache is known-stale:
+    Called from three sites where the cache is known-stale:
     ``gsc_add_site`` (we just added a new property that the cache can't
-    possibly know about) and ``_call_with_stale_retry`` (403 on an
-    auto-resolved call means the cached "can reach" judgment is wrong).
+    possibly know about), and ``_call_with_stale_retry`` and
+    ``gsc_delete_site`` (a 403 means the cached "can reach" judgment is
+    wrong).
 
     Safe to call without holding the per-alias lock: dict writes are
     atomic under the stdio single-threaded asyncio loop, and the worst
@@ -3246,31 +3247,38 @@ async def gsc_delete_site(
     """
     try:
         try:
+            alias, service = await get_gsc_service_for_site(site_url, account_alias)
             if confirm is not True:
-                alias, _ = await get_gsc_service_for_site(site_url, account_alias)
                 return _format_error(
                     _make_error_envelope(
                         error="Confirmation required; nothing was removed.",
-                        hint="Check the site and account in details. Pass account_alias as well to pin the account.",
+                        hint=(
+                            "Check the site and account in details first. "
+                            f"account_alias={alias} keeps the confirmed call on that account."
+                        ),
                         error_code=ErrorCode.CONFIRMATION_REQUIRED,
                         tool="gsc_delete_site",
                         category="policy",
                         message=(
                             f"This removes {site_url} from Search Console for account {alias}. "
-                            "Re-run with confirm=true to proceed."
+                            f"Re-run with confirm=true and account_alias={alias} to proceed."
                         ),
                         details={"site_url": site_url, "account_alias": alias},
                     ),
                     response_format="json",
                 )
 
-            def _do(svc):
-                return svc.sites().delete(siteUrl=site_url).execute()
-            alias, _, _ = await _call_with_stale_retry(
-                site_url=site_url,
-                account_alias=account_alias,
-                api_call=_do, step="sites.delete",
-            )
+            # Not _call_with_stale_retry: it can re-resolve to another
+            # account after a 403, and a delete must never move accounts.
+            try:
+                await _gsc_execute(
+                    lambda: service.sites().delete(siteUrl=site_url).execute(),
+                    step="sites.delete",
+                )
+            except HttpError as e:
+                if getattr(e.resp, "status", None) == 403:
+                    _invalidate_property_cache(alias)
+                raise
         except AccountResolverError as e:
             return _format_error(
                 e.to_envelope(tool="gsc_delete_site"),

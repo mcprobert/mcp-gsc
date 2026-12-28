@@ -6,6 +6,7 @@ HttpError codes and generic exceptions.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -163,8 +164,9 @@ class TestDeleteSiteConfirm:
         assert out["category"] == "policy"
         assert out["message"] == (
             "This removes sc-domain:example.com from Search Console for account a. "
-            "Re-run with confirm=true to proceed."
+            "Re-run with confirm=true and account_alias=a to proceed."
         )
+        assert "account_alias=a" in out["hint"]
         assert out["retryable"] is False
         assert out["details"] == {"site_url": self.SITE, "account_alias": "a"}
         for service in services.values():
@@ -177,6 +179,50 @@ class TestDeleteSiteConfirm:
         services["a"].sites.return_value.delete.return_value.execute.assert_called_once_with()
         assert services["b"].mock_calls == []
         assert "has been removed" in out and "account: a" in out
+
+    async def test_confirm_with_explicit_alias_deletes_once_on_that_account(self, monkeypatch):
+        services = _configure_accounts(monkeypatch, a=[self.SITE], b=[self.SITE])
+        out = await gsc_delete_site(self.SITE, account_alias="b", confirm=True)
+        services["b"].sites.return_value.delete.assert_called_once_with(siteUrl=self.SITE)
+        services["b"].sites.return_value.delete.return_value.execute.assert_called_once_with()
+        assert services["a"].mock_calls == []
+        assert "has been removed" in out and "account: b" in out
+
+    @pytest.mark.parametrize("account_alias", [None, "a"])
+    async def test_403_never_moves_the_delete_to_another_account(self, monkeypatch, account_alias):
+        """Access moved from a to b after a's property list was cached. Runs
+        the real resolver and discovery against mock services."""
+        access = {"a": [self.SITE], "b": ["sc-domain:other.com"]}
+        services = {alias: MagicMock() for alias in access}
+        for alias, service in services.items():
+            service.sites.return_value.list.return_value.execute.side_effect = (
+                lambda alias=alias: {"siteEntry": [{"siteUrl": u} for u in access[alias]]})
+        (Path(gsc_server.ACCOUNTS_DIR) / "accounts.json").write_text(json.dumps({
+            "accounts": {a: {"alias": a, "token_file": "t"} for a in access},
+        }))
+        monkeypatch.setattr(gsc_server, "_alias_locks_mutex", asyncio.Lock())
+        monkeypatch.setattr(
+            gsc_server, "_build_service_noninteractive", lambda alias: (services[alias], None),
+        )
+        delete_a = services["a"].sites.return_value.delete
+        delete_b = services["b"].sites.return_value.delete
+        assert (await gsc_delete_site(self.SITE))["details"]["account_alias"] == "a"
+
+        access["a"], access["b"] = [], ["sc-domain:other.com", self.SITE]
+        error = _mock_http_error(403, message="denied")
+        delete_a.return_value.execute.side_effect = error
+        out = await gsc_delete_site(self.SITE, account_alias=account_alias, confirm=True)
+
+        delete_b.assert_not_called()
+        delete_a.assert_called_once_with(siteUrl=self.SITE)
+        assert out.startswith("Error: HTTP 403")
+        assert out == gsc_server._format_error(
+            gsc_server._http_error_envelope(error, tool="gsc_delete_site", site_url=self.SITE))
+
+        after = await gsc_delete_site(self.SITE)
+        assert after["error_code"] == "CONFIRMATION_REQUIRED"
+        assert after["details"]["account_alias"] == "b"
+        delete_b.assert_not_called()
 
     @pytest.mark.parametrize("confirm", [False, True])
     @pytest.mark.parametrize("accounts", [

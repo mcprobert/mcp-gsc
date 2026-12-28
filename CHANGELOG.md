@@ -14,8 +14,14 @@ these releases are executing against.
   and a removed client property often has to be re-added and re-verified by
   the client. Without `confirm=true` it now resolves the account as a real
   call would, removes nothing, and returns a JSON error with
-  `error_code: "CONFIRMATION_REQUIRED"` naming the site and the account.
-  Callers that delete sites must add the flag.
+  `error_code: "CONFIRMATION_REQUIRED"` naming the site and the account, and
+  asking for `confirm=true` with that `account_alias`. Callers that delete
+  sites must add the flag.
+- **A delete never moves to another account.** After a 403, `gsc_delete_site`
+  used to look the property up again and could delete it through a different
+  account. It now uses one account only and returns the 403. It also clears
+  that account's cached property list, so the next call looks the account up
+  afresh. Other tools keep their retry.
 - The success message now names the account that was used. The 404 message and
   the other errors are unchanged.
 
