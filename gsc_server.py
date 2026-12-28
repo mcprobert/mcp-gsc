@@ -1608,11 +1608,11 @@ def _invalidate_property_cache(alias: str) -> None:
     """Drop the alias's cached property snapshot so the next resolver
     lookup will rediscover from the Google API.
 
-    Called from three sites where the cache is known-stale:
+    Called from four sites where the cache is known-stale:
     ``gsc_add_site`` (we just added a new property that the cache can't
-    possibly know about), and ``_call_with_stale_retry`` and
-    ``gsc_delete_site`` (a 403 means the cached "can reach" judgment is
-    wrong).
+    possibly know about), and ``_call_with_stale_retry``,
+    ``gsc_delete_site`` and ``_delete_sitemap`` (a 403 means the cached
+    "can reach" judgment is wrong).
 
     Safe to call without holding the per-alias lock: dict writes are
     atomic under the stdio single-threaded asyncio loop, and the worst
@@ -6464,30 +6464,51 @@ async def gsc_submit_sitemap(
             response_format="markdown",
         )
 
-@mcp.tool()
-async def gsc_delete_sitemap(
+async def _delete_sitemap(
     site_url: str,
     sitemap_url: str,
+    account_alias: Optional[str],
+    confirm: bool,
     *,
-    account_alias: Optional[str] = None,
-) -> str:
-    """
-    Delete (unsubmit) a sitemap from Google Search Console.
+    tool: str,
+) -> Any:
+    """Guarded sitemap delete behind ``gsc_delete_sitemap`` and
+    ``gsc_manage_sitemaps(action="delete")``; ``tool`` is the one called.
 
-    Args:
-        site_url: The URL of the site in Search Console (must be exact match)
-        sitemap_url: The full URL of the sitemap to delete
-        account_alias: Optional explicit account; omit to auto-resolve.
+    Resolves the account once and never moves to another: a 403 is returned
+    as is, and only clears the refused account's cached property list.
     """
+    alias: Optional[str] = None
     try:
         try:
-            _resolved_alias, service = await get_gsc_service_for_site(
+            alias, service = await get_gsc_service_for_site(
                 site_url, account_alias,
             )
         except AccountResolverError as e:
             return _format_error(
-                e.to_envelope(tool="gsc_delete_sitemap"),
+                e.to_envelope(tool=tool),
                 response_format="markdown",
+            )
+
+        if confirm is not True:
+            return _format_error(
+                _make_error_envelope(
+                    error="Confirmation required; nothing was removed.",
+                    hint=(
+                        "Check the site, sitemap and account in details first. "
+                        f"account_alias={alias} keeps the confirmed call on that account."
+                    ),
+                    error_code=ErrorCode.CONFIRMATION_REQUIRED,
+                    tool=tool,
+                    category="policy",
+                    message=(
+                        f"This removes the sitemap {sitemap_url} of {site_url} from Search Console "
+                        f"for account {alias}. "
+                        f"Re-run with confirm=true and account_alias={alias} to proceed."
+                    ),
+                    details={"site_url": site_url, "sitemap_url": sitemap_url, "account_alias": alias},
+                ),
+                response_format="json",
             )
 
         # Pre-check: if the sitemap isn't registered, short-circuit to an
@@ -6515,13 +6536,15 @@ async def gsc_delete_sitemap(
             step="sitemaps.delete",
         )
         return (
-            f"Successfully deleted sitemap: {sitemap_url}\n\n"
+            f"Successfully deleted sitemap: {sitemap_url} (account: {alias})\n\n"
             "Note: This only removes the sitemap from Search Console. Any URLs "
             "already indexed will remain in Google's index."
         )
     except HttpError as e:
+        if alias is not None and getattr(e.resp, "status", None) == 403:
+            _invalidate_property_cache(alias)
         return _format_error(
-            _http_error_envelope(e, tool="gsc_delete_sitemap", site_url=site_url),
+            _http_error_envelope(e, tool=tool, site_url=site_url),
             response_format="markdown",
         )
     except Exception as e:
@@ -6530,10 +6553,32 @@ async def gsc_delete_sitemap(
                 error=f"{type(e).__name__}: {e}",
                 hint="Verify the sitemap URL was submitted in the first place; "
                      "use `gsc_list_sitemaps_enhanced` to list known sitemaps.",
-                tool="gsc_delete_sitemap",
+                tool=tool,
             ),
             response_format="markdown",
         )
+
+@mcp.tool()
+async def gsc_delete_sitemap(
+    site_url: str,
+    sitemap_url: str,
+    *,
+    account_alias: Optional[str] = None,
+    confirm: bool = False,
+) -> Any:
+    """Destructive: removes a sitemap from Search Console. Requires confirm=true; without it, returns what would be removed and changes nothing.
+
+    Args:
+        site_url: The URL of the site in Search Console (must be exact match)
+        sitemap_url: The full URL of the sitemap to delete
+        account_alias: Optional explicit account; omit to auto-resolve.
+        confirm: Must be true to remove the sitemap. Otherwise nothing is
+            removed, and a CONFIRMATION_REQUIRED error (JSON) names the site,
+            the sitemap and the account that would act.
+    """
+    return await _delete_sitemap(
+        site_url, sitemap_url, account_alias, confirm, tool="gsc_delete_sitemap",
+    )
 
 @mcp.tool()
 async def gsc_manage_sitemaps(
@@ -6543,9 +6588,13 @@ async def gsc_manage_sitemaps(
     sitemap_index: str = None,
     *,
     account_alias: Optional[str] = None,
-) -> str:
+    confirm: bool = False,
+) -> Any:
     """
     All-in-one tool to manage sitemaps (list, get details, submit, delete).
+
+    The delete action is destructive and requires confirm=true; without it,
+    it returns what would be removed and changes nothing.
 
     Args:
         site_url: The URL of the site in Search Console (must be exact match)
@@ -6553,6 +6602,7 @@ async def gsc_manage_sitemaps(
         sitemap_url: The full URL of the sitemap (required for details, submit, delete)
         sitemap_index: Optional sitemap index URL for listing child sitemaps (only used with 'list' action)
         account_alias: Optional explicit account; omit to auto-resolve.
+        confirm: Must be true for the delete action; ignored by the others.
     """
     try:
         # Validate inputs
@@ -6573,7 +6623,9 @@ async def gsc_manage_sitemaps(
         elif action == "submit":
             return await gsc_submit_sitemap(site_url, sitemap_url, account_alias=account_alias)
         elif action == "delete":
-            return await gsc_delete_sitemap(site_url, sitemap_url, account_alias=account_alias)
+            return await _delete_sitemap(
+                site_url, sitemap_url, account_alias, confirm, tool="gsc_manage_sitemaps",
+            )
 
     except Exception as e:
         # Dispatcher-level safety net. The underlying tools handle

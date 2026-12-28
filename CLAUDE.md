@@ -88,9 +88,9 @@ account auto-picks; no alias + multiple accounts returns
 gets a 403 back from Google, the resolver invalidates that alias's
 cache and re-resolves once — catching the case where a user revoked a
 property's access after the cache was warmed. Explicit-alias callers
-do NOT retry (caller chose that credential). `gsc_delete_site` never
-retries on another account (v1.7.0): it returns the 403 and only
-invalidates the refused alias's cache.
+do NOT retry (caller chose that credential). `gsc_delete_site`
+(v1.7.0) and the sitemap deletes (v1.8.0) never retry on another account:
+they return the 403 and only invalidate the refused alias's cache.
 
 **Account tools:**
 - `gsc_list_accounts(include_properties=False)` — show configured
@@ -248,11 +248,14 @@ wrapper. These invariants hold across the server:
      `attempts`. v1.4.0 codes: `QUOTA_EXHAUSTED` (daily quota spent;
      `retry_after` = seconds to PT midnight; not retryable), `TIMEOUT`
      (retryable), `JOB_NOT_FOUND` (unknown/evicted inspection job).
-   - `CONFIRMATION_REQUIRED` (v1.7.0, not retryable): `gsc_delete_site`
-     was called without `confirm=True`, so nothing was removed. Adds
-     `category: "policy"`, `message` and `details: {site_url,
-     account_alias}`; the message asks for `confirm=true` with that
-     `account_alias`. Always JSON; the tool's other errors stay markdown.
+   - `CONFIRMATION_REQUIRED` (v1.7.0, not retryable): `gsc_delete_site`,
+     or since v1.8.0 `gsc_delete_sitemap` or
+     `gsc_manage_sitemaps(action="delete")`, was called without
+     `confirm=True`, so nothing was removed. Adds `category: "policy"`,
+     `message` and `details: {site_url, account_alias}` (plus
+     `sitemap_url` for a sitemap); the message asks for `confirm=true`
+     with that `account_alias`. Always JSON; these tools' other errors
+     stay markdown.
 3. **Tabular tools** (analytics family, `gsc_get_sitemaps`,
    `gsc_list_sitemaps_enhanced`, `gsc_compare_search_periods`,
    `gsc_batch_url_inspection`) use the

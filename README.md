@@ -2,7 +2,7 @@
 
 A tool that connects [Google Search Console](https://search.google.com/search-console/about) (GSC) with Claude AI, allowing you to analyze your SEO data through natural language conversations. This integration gives you access to property information, search analytics, URL inspection, and sitemap management—all through simple chat with Claude.
 
-**Current version: 1.7.0** (42 tools). What changed and why is in [CHANGELOG.md](CHANGELOG.md); agents should read ["Read this first"](#read-this-first-notes-for-agents) below before quoting any number.
+**Current version: 1.8.0** (42 tools). What changed and why is in [CHANGELOG.md](CHANGELOG.md); agents should read ["Read this first"](#read-this-first-notes-for-agents) below before quoting any number.
 
 ---
 
@@ -101,8 +101,8 @@ Here's what you can ask Claude to do once you've set up this integration:
 | `gsc_list_sitemaps_enhanced`        | Sitemaps with processing detail (optionally the children of an index) | Your website URL                                        |
 | `gsc_get_sitemap_details`           | One sitemap's status, errors, warnings and indexed counts   | Your website URL and sitemap URL                                |
 | `gsc_submit_sitemap`                | Submits a new sitemap to Google                             | Your website URL and sitemap URL                                |
-| `gsc_delete_sitemap`                | Removes a submitted sitemap from Search Console             | Your website URL and sitemap URL                                |
-| `gsc_manage_sitemaps`               | One entry point for list / details / submit / delete        | Your website URL and an action                                  |
+| `gsc_delete_sitemap`                | **Destructive.** Removes a submitted sitemap from Search Console. Without `confirm=true` it removes nothing and returns `CONFIRMATION_REQUIRED`, naming the site, sitemap and account | Your website URL, sitemap URL and `confirm=true` |
+| `gsc_manage_sitemaps`               | One entry point for list / details / submit / delete. Delete needs `confirm=true`, as `gsc_delete_sitemap` does | Your website URL and an action |
 | `gsc_load_from_sf_export`       | Ingests a Screaming Frog export folder for offline querying | Path to the SF export folder and the site URL                   |
 | `gsc_query_sf_export`           | Query a loaded SF export with filter/sort/pagination        | Session id and dataset name                                     |
 | `gsc_list_accounts`                 | Lists configured Google accounts; pass `include_properties=True` for per-account coverage | Nothing — optional flag |

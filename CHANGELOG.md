@@ -5,6 +5,23 @@ Dates are ISO-8601. Pre-1.0 minor bumps may include behaviour-breaking
 changes; see `audit/03-remediation-plan.md` for the multi-tranche plan
 these releases are executing against.
 
+## [1.8.0] — 2026-12-28 — sitemap deletion needs `confirm=true`
+
+### Changed (breaking)
+
+- **`gsc_delete_sitemap` and `gsc_manage_sitemaps(action="delete")` now
+  require `confirm=true`.** Both used to remove a sitemap in one call. It can
+  be submitted again, but its submission history is lost. Without
+  `confirm=true` they now resolve the account, make no sitemap call, and
+  return the same `CONFIRMATION_REQUIRED` JSON error as `gsc_delete_site`,
+  naming the site, the sitemap and the account. Callers that delete sitemaps
+  must add the flag. The other `gsc_manage_sitemaps` actions ignore it.
+- After a 403, a sitemap delete also clears the refused account's cached
+  property list, so the next call looks the account up afresh. As before, it
+  never moves to another account.
+- The success message now names the account that was used. The "Sitemap not
+  found" message and the other errors are unchanged.
+
 ## [1.7.0] — 2026-12-28 — `gsc_delete_site` needs `confirm=true`
 
 ### Changed (breaking)
