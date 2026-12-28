@@ -5,7 +5,7 @@ Dates are ISO-8601. Pre-1.0 minor bumps may include behaviour-breaking
 changes; see `audit/03-remediation-plan.md` for the multi-tranche plan
 these releases are executing against.
 
-## [1.9.0] — 2026-12-28 — account removal needs `confirm=true`
+## [1.9.0] — 2026-12-28 — account removal needs `confirm=true`; MCP SDK 1.30.0
 
 ### Changed (breaking)
 
@@ -26,6 +26,28 @@ these releases are executing against.
 - A folder is deleted only if it is directly inside the accounts folder and no
   other account's token is in it. If the token has to stay for either reason,
   the result says so and gives its path.
+
+### Dependencies
+
+- **MCP SDK moved from 1.3.0 to 1.30.0** (`mcp>=1.30.0,<2`). Tool names,
+  descriptions and result text are unchanged: the newer SDK's
+  `outputSchema`, `structuredContent` and indented JSON are switched off in
+  one place. The SDK also brings in `pydantic` 2.14.4 (from 2.10.6),
+  `jsonschema`, `pyjwt`, `cryptography` and `python-multipart`, and what they
+  need. What does differ:
+  - A text argument that looks like JSON stays text. `"123"` or `"true"`
+    used to be refused for a text parameter and now works. In the other
+    direction, a number parameter no longer accepts `"true"`, `"false"` or
+    (whole numbers) `"1e2"` sent as text, and a yes/no parameter no longer
+    accepts `"1.0"` sent as text.
+  - The `filter_groups` parameter of `gsc_query` and
+    `gsc_get_advanced_search_analytics`, and `filter` of
+    `gsc_query_sf_export`, now say `additionalProperties: true` in the input
+    schema. That was already the meaning.
+  - The help link at the end of an argument error names pydantic 2.14, not
+    2.10.
+- Added a stored copy of `tools/list` and of 1.3.0's results as contract
+  tests over stdio.
 
 ## [1.8.0] — 2026-12-28 — sitemap deletion needs `confirm=true`
 

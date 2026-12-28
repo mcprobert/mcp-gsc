@@ -1,0 +1,244 @@
+{
+ "dict_rows": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ok\": true, \"columns\": [\"query\", \"clicks\", \"impressions\", \"ctr\", \"position\"], \"rows\": [{\"query\": \"caf\\u00e9 pr\\u00e8s de moi\", \"clicks\": 12, \"impressions\": 340, \"ctr\": 0.0353, \"position\": 4.25}, {\"query\": \"\\u65e5\\u672c\\u8a9e SEO \\ud83d\\ude80\", \"clicks\": 3, \"impressions\": 90, \"ctr\": 0.0333, \"position\": 11.0}], \"row_count\": 2, \"truncated\": false, \"truncation_hint\": \"\", \"meta\": {\"start_date\": \"2026-09-01\", \"end_date\": \"2026-09-25\", \"window_days\": 25, \"data_state\": \"final\", \"latest_final_date\": \"2026-09-25\", \"latest_final_date_source\": \"metadata\", \"non_final_days\": [], \"timezone\": \"America/Los_Angeles (Pacific Time, API convention)\", \"type\": \"web\", \"aggregation_type\": \"byProperty\", \"first_incomplete_date\": null, \"first_incomplete_hour\": null, \"row_count\": 2, \"truncated\": false, \"sort_applied\": \"api_order\", \"coverage\": {\"checked\": 2, \"of\": 2, \"unit\": \"rows\", \"partial\": false, \"summary\": \"checked 2 of 2 rows\"}, \"site_url\": \"sc-domain:example.com\", \"dimensions\": [\"query\"], \"filter_groups\": [], \"sort_by\": null, \"sort_direction\": null, \"next_start_row\": null, \"account_alias\": \"client-a\", \"warnings\": [], \"server_version\": \"test\", \"tool\": \"gsc_query\"}, \"tool\": \"gsc_query\"}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "markdown": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "gsc_query for sc-domain:example.com\nWindow: 2026-09-01 → 2026-09-25 (25 days, data_state=final, latest final 2026-09-25, Pacific Time)\n\nQuery | Clicks | Impressions | CTR | Position\n--- | --- | --- | --- | ---\ncafé près de moi | 12 | 340 | 3.53% | 4.2\n日本語 SEO 🚀 | 3 | 90 | 3.33% | 11.0"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "csv": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "# gsc_query for sc-domain:example.com\r\n# Window: 2026-09-01 → 2026-09-25 (25 days, data_state=final, latest final 2026-09-25, Pacific Time)\r\n# meta: {\"start_date\":\"2026-09-01\",\"end_date\":\"2026-09-25\",\"window_days\":25,\"data_state\":\"final\",\"latest_final_date\":\"2026-09-25\",\"latest_final_date_source\":\"metadata\",\"non_final_days\":[],\"timezone\":\"America/Los_Angeles (Pacific Time, API convention)\",\"type\":\"web\",\"aggregation_type\":\"byProperty\",\"first_incomplete_date\":null,\"first_incomplete_hour\":null,\"row_count\":2,\"truncated\":false,\"sort_applied\":\"api_order\",\"coverage\":{\"checked\":2,\"of\":2,\"unit\":\"rows\",\"partial\":false,\"summary\":\"checked 2 of 2 rows\"},\"site_url\":\"sc-domain:example.com\",\"dimensions\":[\"query\"],\"filter_groups\":[],\"sort_by\":null,\"sort_direction\":null,\"next_start_row\":null,\"account_alias\":\"client-a\",\"warnings\":[],\"server_version\":\"test\",\"tool\":\"gsc_query\"}\r\nQuery,Clicks,Impressions,CTR,Position\r\ncafé près de moi,12,340,0.0353,4.25\r\n日本語 SEO 🚀,3,90,0.0333,11.0"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "dict_properties": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ok\": true, \"columns\": [\"account\", \"site_url\", \"permission\"], \"rows\": [{\"account\": \"client-a\", \"site_url\": \"sc-domain:example.com\", \"permission\": \"siteOwner\"}, {\"account\": \"client-a\", \"site_url\": \"https://denied.example.com/\", \"permission\": \"siteFullUser\"}], \"row_count\": 2, \"truncated\": false, \"truncation_hint\": \"\", \"meta\": {\"total_available\": 2, \"limit\": 50, \"name_contains\": null, \"accounts_queried\": [\"client-a\"], \"partial_failures\": []}}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "text_from_str_tool": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Sitemap Details for https://example.com/sitemap.xml:\n--------------------------------------------------------------------------------\nType: Sitemap\nStatus: Processed\nLast Submitted: 2026-04-17 10:00\nErrors: 0\nWarnings: 2\n\nContent Breakdown:\n- WEB: 10 submitted, 9 indexed"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "long_text_from_str_tool": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "\n# About the Creator: Amin Foroutan\n\nAmin Foroutan is an SEO consultant with over a decade of experience, specializing in technical SEO, Python-driven tools, and data analysis for SEO performance.\n\n## Connect with Amin:\n\n- **LinkedIn**: [Amin Foroutan](https://www.linkedin.com/in/ma-foroutan/)\n- **Personal Website**: [aminforoutan.com](https://aminforoutan.com/)\n- **YouTube**: [Amin Forout](https://www.youtube.com/channel/UCW7tPXg-rWdH4YzLrcAdBIw)\n- **X (Twitter)**: [@aminfseo](https://x.com/aminfseo)\n\n## Notable Projects:\n\nAmin has created several popular SEO tools including:\n- Advanced GSC Visualizer (6.4K+ users)\n- SEO Render Insight Tool (3.5K+ users)\n- Google AI Overview Impact Analysis (1.2K+ users)\n- Google AI Overview Citation Analysis (900+ users)\n- SEMRush Enhancer (570+ users)\n- SEO Page Inspector (115+ users)\n\n## Expertise:\n\nAmin combines technical SEO knowledge with programming skills to create innovative solutions for SEO challenges.\n"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "error_envelope_dict": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ok\": false, \"error\": \"HTTP 403: Acc\\u00e8s refus\\u00e9\", \"error_code\": \"PERMISSION_DENIED\", \"hint\": \"Permission denied. Use `gsc_whoami` / `gsc_list_accounts` to confirm routing. Verify `'https://denied.example.com/'` is shared with this account.\", \"retryable\": false, \"retry_after\": null, \"tool\": \"gsc_query\", \"http_status\": 403, \"google_reason\": null, \"step\": \"gsc_query\", \"attempts\": 1}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "error_envelope_text": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Error: HTTP 403: Accès refusé\nHint: Permission denied. Use `gsc_whoami` / `gsc_list_accounts` to confirm routing. Verify `'https://denied.example.com/'` is shared with this account."
+    }
+   ],
+   "isError": false
+  }
+ },
+ "error_envelope_refusal": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ok\": false, \"error\": \"Confirmation required; nothing was removed.\", \"error_code\": \"CONFIRMATION_REQUIRED\", \"hint\": \"Check the account in details first; `gsc_list_accounts` shows its email.\", \"retryable\": false, \"retry_after\": null, \"tool\": \"gsc_remove_account\", \"category\": \"policy\", \"message\": \"This removes the Google account client-a and its stored sign-in. Using it again needs a new Google sign-in. Re-run with confirm=true to proceed.\", \"details\": {\"account_alias\": \"client-a\"}}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "error_envelope_deprecated": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ok\": false, \"error\": \"gsc_switch_account is deprecated and no longer changes server state (called with alias='client-a').\", \"error_code\": \"DEPRECATED_TOOL\", \"hint\": \"Pass account_alias on each site_url tool call, or omit it and let the server auto-resolve from site_url. See gsc_whoami(site_url=...) for diagnostics.\", \"retryable\": false, \"retry_after\": null, \"tool\": \"gsc_switch_account\", \"replacement\": {\"suggested_tool\": \"<any site_url-taking tool>\", \"example\": \"gsc_get_performance_overview(site_url=..., account_alias='chaser')\"}}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "probe_list": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "naïve"
+    },
+    {
+     "type": "text",
+     "text": "{\"a\": 1, \"b\": \"\\u00e9\"}"
+    },
+    {
+     "type": "text",
+     "text": "{\"c\": [1, 2]}"
+    },
+    {
+     "type": "text",
+     "text": "x"
+    },
+    {
+     "type": "text",
+     "text": "3"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "probe_json_text": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\n  \"q\": \"café\"\n}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "probe_odd_dict": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"when\": \"2026-09-01T12:00:00Z\", \"day\": \"2026-09-01\", \"7\": \"int key\", \"tuple\": [1, 2.0], \"tiny\": 1e-07, \"big\": 1e+22, \"none\": null, \"yes\": true, \"nan\": NaN, \"bytes\": \"abc\", \"path\": \"/a/b\", \"slash\": \"a/b\", \"ctl\": \"tab\\t\\u2028\"}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "probe_unserialisable": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{'odd': <odd é>}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "probe_none": {
+  "result": {
+   "content": [],
+   "isError": false
+  }
+ },
+ "raises": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Error executing tool probe_raises: naïve failure: {'a': 1}"
+    }
+   ],
+   "isError": true
+  }
+ },
+ "missing_argument": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Error executing tool gsc_whoami: 1 validation error for gsc_whoamiArguments\nsite_url\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.10/v/missing"
+    }
+   ],
+   "isError": true
+  }
+ },
+ "wrong_type_number": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Error executing tool gsc_query: 1 validation error for gsc_queryArguments\nrow_limit\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='many', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.10/v/int_parsing"
+    }
+   ],
+   "isError": true
+  }
+ },
+ "wrong_type_list": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Error executing tool gsc_recrawl_worklist: 1 validation error for gsc_recrawl_worklistArguments\nitems\n  Input should be a valid list [type=list_type, input_value=5, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.10/v/list_type"
+    }
+   ],
+   "isError": true
+  }
+ },
+ "unknown_argument": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ok\": false, \"error\": \"gsc_switch_account is deprecated and no longer changes server state (called with alias='client-a').\", \"error_code\": \"DEPRECATED_TOOL\", \"hint\": \"Pass account_alias on each site_url tool call, or omit it and let the server auto-resolve from site_url. See gsc_whoami(site_url=...) for diagnostics.\", \"retryable\": false, \"retry_after\": null, \"tool\": \"gsc_switch_account\", \"replacement\": {\"suggested_tool\": \"<any site_url-taking tool>\", \"example\": \"gsc_get_performance_overview(site_url=..., account_alias='chaser')\"}}"
+    }
+   ],
+   "isError": false
+  }
+ },
+ "unknown_tool": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Unknown tool: gsc_no_such_tool"
+    }
+   ],
+   "isError": true
+  }
+ }
+}

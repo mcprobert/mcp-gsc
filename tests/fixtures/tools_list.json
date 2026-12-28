@@ -1,0 +1,2637 @@
+[
+ {
+  "name": "gsc_list_properties",
+  "description": "List GSC properties visible to one or all configured accounts.\n\nv1.2.0: when ``account_alias`` is omitted this lists properties\nacross every configured account, tagging each row with its source\naccount so agents can see the full coverage in one call.\n\nv1.2.1: ``response_format='json'`` emits the standard tabular\nenvelope (``{ok, columns, rows, row_count, truncated, meta}``) so\norchestrating agents don't have to parse markdown.\n\nArgs:\n    name_contains: Optional case-insensitive substring filter on the\n        site URL (e.g. ``name_contains='whitehat'``). Use this first\n        on agency accounts with many properties.\n    limit: Max properties to return (default 50; clamped to [1, 1000]).\n    response_format: ``markdown`` (default) | ``json``. JSON mode\n        always tags rows with ``account`` for machine-readability\n        even when only one account is queried; markdown mode drops\n        the tag in the single-account case for human compactness.\n    account_alias: Restrict to a single account. Omit for cross-\n        account listing.\n",
+  "inputSchema": {
+   "properties": {
+    "name_contains": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name Contains"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "title": "gsc_list_propertiesArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_add_site",
+  "description": "\nAdd a site to your Search Console properties.\n\nThe resolver's normal \"property must already be reachable\"\nverification doesn't apply here — by definition, the property is\nnot yet in GSC. Routing rules for this tool alone:\n\n- Explicit ``account_alias``: use it directly. No pre-verification.\n- No alias + exactly one configured account: use it.\n- No alias + multiple configured accounts: return\n  ``AMBIGUOUS_ACCOUNT`` — the caller must choose which account\n  owns the new property.\n\nArgs:\n    site_url: The URL of the site to add (must be exact match e.g.\n        https://example.com, or https://www.example.com, or\n        https://subdomain.example.com/path/, for domain properties\n        use format: sc-domain:example.com).\n    account_alias: Optional explicit account. Required when more\n        than one account is configured (cannot auto-resolve since\n        the property isn't yet in GSC).\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_add_siteArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_delete_site",
+  "description": "Destructive: removes a property from Search Console. Requires confirm=true; without it, returns what would be removed and changes nothing.\n\nArgs:\n    site_url: The URL of the site to remove (must be exact match e.g. https://example.com, or https://www.example.com, or https://subdomain.example.com/path/, for domain properties use format: sc-domain:example.com)\n    account_alias: Optional explicit account to route this call to.\n        When omitted, auto-resolves from site_url. Pass this when\n        multiple configured accounts have access to the same\n        property (AMBIGUOUS_ACCOUNT otherwise).\n    confirm: Must be true to remove the property. Otherwise nothing is\n        removed, and a CONFIRMATION_REQUIRED error (JSON) names the site\n        and the account that would act.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    },
+    "confirm": {
+     "default": false,
+     "title": "Confirm",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_delete_siteArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_query",
+  "description": "Raw Search Analytics passthrough: every searchanalytics.query\nparameter, validated, with explicit dates. Pick me when a convenience\ntool can't express the query (regex/multi filters, searchAppearance,\nfresh or hourly data, News/Discover).\n\nAPI limits, stated plainly: no Generative AI features (AI Overview /\nAI Mode) data — import a UI export instead; anonymised queries are\nnever returned, so query rows undercount (see meta.unattributed_share);\nthere is no brand dimension — filter with includingRegex/excludingRegex.\n\nArgs:\n    site_url: GSC property (`sc-domain:example.com` for domain properties).\n    start_date / end_date: YYYY-MM-DD (or 'today', 'yesterday',\n        'Ndaysago'), Pacific Time. Required.\n    dimensions: list or comma string of date, hour, query, page,\n        country, device, searchAppearance.\n    type: web | image | video | news | googleNews | discover.\n    filter_groups: [{group_type: 'and', filters: [{dimension, operator,\n        expression}]}] (a flat list of filters is one AND group).\n        Operators: equals, notEquals, contains, notContains,\n        includingRegex, excludingRegex (RE2; e.g. \"\\bsage\\b\" matches\n        the word, not \"message\"). Filter dimensions: query, page,\n        country, device, searchAppearance.\n    aggregation_type: auto | byPage | byProperty | byNewsShowcasePanel.\n    data_state: final (default) | all (fresh, preliminary data) |\n        hourly_all (needed for the hour dimension). Rows on or after\n        meta.first_incomplete_date carry preliminary=true.\n    row_limit: rows per page, 1–25000. start_row: offset.\n    fetch_all: page through every row (25k per call) up to max_rows.\n    sort_by: clicks | impressions | ctr | position, applied client-side\n        over the full result (fetches all rows when the API's own order\n        differs). sort_direction: ascending | descending.\n    save_to_file: absolute .csv/.json path; writes every row and returns\n        a summary (row count, totals, first 20 rows).\n    response_format: json (default) | csv | markdown.\n    include_totals: when grouped by query, one extra query-less call gives\n        meta.page_total, query_rows_sum and unattributed_share.\n    account_alias: explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "start_date": {
+     "title": "Start Date",
+     "type": "string"
+    },
+    "end_date": {
+     "title": "End Date",
+     "type": "string"
+    },
+    "dimensions": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "default": "query",
+     "title": "Dimensions"
+    },
+    "type": {
+     "default": "web",
+     "title": "Type",
+     "type": "string"
+    },
+    "filter_groups": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Filter Groups"
+    },
+    "aggregation_type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Aggregation Type"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "row_limit": {
+     "default": 1000,
+     "title": "Row Limit",
+     "type": "integer"
+    },
+    "start_row": {
+     "default": 0,
+     "title": "Start Row",
+     "type": "integer"
+    },
+    "fetch_all": {
+     "default": false,
+     "title": "Fetch All",
+     "type": "boolean"
+    },
+    "max_rows": {
+     "default": 100000,
+     "title": "Max Rows",
+     "type": "integer"
+    },
+    "sort_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Sort By"
+    },
+    "sort_direction": {
+     "default": "descending",
+     "title": "Sort Direction",
+     "type": "string"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "response_format": {
+     "default": "json",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "include_totals": {
+     "default": true,
+     "title": "Include Totals",
+     "type": "boolean"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "start_date",
+    "end_date"
+   ],
+   "title": "gsc_queryArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_search_analytics",
+  "description": "Overview of a GSC property's top rows. Pick me for a single-dimension\nsummary; use `gsc_get_advanced_search_analytics` for sorting/filtering,\n`gsc_query` for every API parameter, or `gsc_get_search_by_page_query`\nto break queries down for one page.\n\nArgs:\n    site_url: GSC site URL (exact match; for domain properties use `sc-domain:example.com`).\n    days: The last N days of final data (default 28, like the GSC UI),\n        ending on meta.latest_final_date (Pacific Time). Ignored when\n        start_date/end_date are given.\n    dimensions: Comma-separated GSC dimensions (default `query`; options: query, page, device, country, date, searchAppearance).\n    row_limit: Max rows returned (default 100; clamped to [1, 25000]).\n    response_format: `markdown` (default, table) | `csv` (compact\n        for downstream parsing) | `json` (dict with typed rows).\n    start_date / end_date: Explicit YYYY-MM-DD window (overrides days).\n    data_state: `final` (default) | `all` (includes preliminary days).\n    save_to_file: Absolute .csv/.json path; writes all rows, returns a summary.\n    account_alias: Optional explicit account to route this call to.\n        When omitted, auto-resolves from site_url. Pass when\n        multiple configured accounts share access (AMBIGUOUS_ACCOUNT).\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "dimensions": {
+     "default": "query",
+     "title": "Dimensions",
+     "type": "string"
+    },
+    "row_limit": {
+     "default": 100,
+     "title": "Row Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_get_search_analyticsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_site_details",
+  "description": "Show permission level and, when available, verification and\nownership metadata for a GSC property. Returns only fields the\nSearch Console API populates — for most domain properties (sc-domain:…)\nthe response is just `permission_level`.\n\nArgs:\n    site_url: GSC site URL (exact match).\n    response_format: \"markdown\" (default) or \"json\".\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_get_site_detailsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_sitemaps",
+  "description": "List submitted sitemaps for a GSC property. Compact output with\nValid/Has-errors status. Use `gsc_list_sitemaps_enhanced` for the richer\ntable (includes submission + download timestamps + warnings).\n\nArgs:\n    site_url: GSC site URL (exact match).\n    response_format: `markdown` (default) | `csv` | `json`.\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_get_sitemapsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_inspect_start",
+  "description": "Start an async URL-inspection job for any number of URLs; returns a\njob_id in about a second. Poll `gsc_inspect_status(job_id)` for progress\nand partial results. Pick me over `gsc_batch_url_inspection` for more\nthan a handful of URLs — no client timeout can kill the job.\n\nResults are cached for 6 hours per URL (cached URLs are answered at\nonce and cost no quota); `force=true` re-inspects. Quota: Google allows\n2,000 inspections per property per day and 600 per minute; the job\nwaits out a spent minute and stops cleanly with QUOTA_EXHAUSTED (keeping\npartial results) when the day's quota is gone.\n\nArgs:\n    site_url: GSC property (`sc-domain:example.com` for domain properties).\n    urls: List of URLs (or newline-separated string). Duplicates dropped.\n    force: Bypass the 6-hour cache.\n    concurrency: Parallel inspections (default 4, max 8).\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "urls": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "title": "Urls"
+    },
+    "force": {
+     "default": false,
+     "title": "Force",
+     "type": "boolean"
+    },
+    "concurrency": {
+     "default": 4,
+     "title": "Concurrency",
+     "type": "integer"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "urls"
+   ],
+   "title": "gsc_inspect_startArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_inspect_status",
+  "description": "Progress and (partial) results of a `gsc_inspect_start` job. Safe to\ncall repeatedly. `state`: queued | running | throttled (waiting out a\nspent minute) | done | quota_exhausted | failed. Each result carries\nverdict, coverage_state, indexing/robots/fetch states, last_crawl_time,\ncrawled_as, google vs user canonical (+ canonical_mismatch), sitemaps,\nreferring_urls and rich results.\n\nArgs:\n    job_id: From gsc_inspect_start.\n    offset / limit: Page through results in the original URL order.\n    response_format: json (default) | markdown.\n",
+  "inputSchema": {
+   "properties": {
+    "job_id": {
+     "title": "Job Id",
+     "type": "string"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
+     "type": "integer"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "json",
+     "title": "Response Format",
+     "type": "string"
+    }
+   },
+   "required": [
+    "job_id"
+   ],
+   "title": "gsc_inspect_statusArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_inspect_url_enhanced",
+  "description": "Inspect a single URL's indexing status + rich results in Google.\nPick me for one URL; use `gsc_inspect_start` for many URLs, or\n`gsc_check_indexing_issues` to bucket several URLs by problem type.\n\nArgs:\n    site_url: GSC site URL (exact match; `sc-domain:example.com`\n        for domain properties).\n    page_url: The URL to inspect.\n    response_format: \"markdown\" (default) or \"json\".\n    force: Bypass the 6-hour per-URL result cache.\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "page_url": {
+     "title": "Page Url",
+     "type": "string"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "force": {
+     "default": false,
+     "title": "Force",
+     "type": "boolean"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "page_url"
+   ],
+   "title": "gsc_inspect_url_enhancedArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_batch_url_inspection",
+  "description": "Inspect up to 10 URLs in one call (4 at a time, 6-hour cache; pass\nforce=true to bypass it). For more URLs use `gsc_inspect_start`, which\nruns as a background job no client timeout can kill.\nPick me when you have several URLs and want the same 4-field\nper-URL output; use `gsc_inspect_url_enhanced` for a single URL with\nfull detail, or `gsc_check_indexing_issues` to bucket URLs by problem\ntype.\n\nTwo ways to supply URLs:\n1. Newline-separated `urls` (max 10; tool errors beyond that).\n2. `from_session` pointing at a session loaded via\n   `gsc_load_from_sf_export`; the `address` column of `dataset`\n   is the URL source. Use `offset`/`limit` to paginate — each\n   call still processes at most 10 URLs.\n\nArgs:\n    site_url: GSC site URL (exact match; `sc-domain:example.com`\n        for domain properties).\n    urls: Newline-separated URLs (optional when `from_session` set).\n    from_session: SF session id; URLs come from session dataset.\n    dataset: Session dataset name (default 'search_console_all';\n        must match ^[a-z0-9_]+$ and contain 'address' column).\n    offset: Rows to skip in session dataset (>= 0). Ignored in\n        direct-URL mode.\n    limit: Max URLs per call. Must be 1–10; values > 10 are\n        clamped to 10. Ignored in direct-URL mode.\n    response_format: \"markdown\" (default) or \"json\".\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "urls": {
+     "default": "",
+     "title": "Urls",
+     "type": "string"
+    },
+    "from_session": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "From Session"
+    },
+    "dataset": {
+     "default": "search_console_all",
+     "title": "Dataset",
+     "type": "string"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
+     "type": "integer"
+    },
+    "limit": {
+     "default": 10,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "force": {
+     "default": false,
+     "title": "Force",
+     "type": "boolean"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_batch_url_inspectionArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_check_indexing_issues",
+  "description": "Bucket up to 10 URLs (for more, run `gsc_inspect_start`) by indexing problem (not-indexed, canonical\nconflict, robots-blocked, fetch failure, indexed). Pick me when you\nwant a triage summary across several URLs; use `gsc_inspect_url_enhanced`\nfor one URL in full detail, or `gsc_batch_url_inspection` for uniform\nper-URL output.\n\nArgs:\n    site_url: GSC site URL (exact match; `sc-domain:example.com`\n        for domain properties).\n    urls: Newline-separated URLs (max 10).\n    response_format: \"markdown\" (default) or \"json\".\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "urls": {
+     "title": "Urls",
+     "type": "string"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "force": {
+     "default": false,
+     "title": "Force",
+     "type": "boolean"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "urls"
+   ],
+   "title": "gsc_check_indexing_issuesArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_performance_overview",
+  "description": "Totals-plus-daily-trend snapshot for a GSC property. Pick me for a\nquick \"how is my site doing?\" read; use `gsc_get_search_analytics`\nor `gsc_get_advanced_search_analytics` to slice by dimension.\n\nArgs:\n    site_url: GSC site URL (exact match).\n    days: The last N days of final data (default 28, like the GSC UI),\n        ending on meta.latest_final_date (Pacific Time).\n    response_format: `markdown` (default) | `csv` | `json`.\n    start_date / end_date: Explicit YYYY-MM-DD window (overrides days).\n    data_state: `final` (default) | `all` (preliminary days flagged).\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_get_performance_overviewArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_advanced_search_analytics",
+  "description": "GSC search analytics with sorting, filtering, and pagination. Pick me\nwhen you need more than a plain top-N summary; use `gsc_get_search_analytics`\nfor a quick overview, `gsc_query` for every API parameter, or\n`gsc_get_search_by_page_query` to break one page down by query.\n\nArgs:\n    site_url: GSC site URL (exact match).\n    start_date: YYYY-MM-DD (default: the last 28 days of final data).\n    end_date: YYYY-MM-DD (default: meta.latest_final_date, Pacific Time).\n    dimensions: Comma-separated (e.g. \"query,page,device\").\n    search_type: web, image, video, news, googleNews or discover.\n    row_limit: Rows per page (default 100; clamped to [1, 25000]).\n        Paginate via `start_row`, or pass fetch_all / save_to_file.\n    start_row: Starting row for pagination.\n    sort_by: clicks | impressions | ctr | position. Applied client-side;\n        any order other than the API's (clicks desc) fetches every row\n        first so the top-N is exact.\n    sort_direction: ascending | descending.\n    filter_dimension: query | page | country | device | searchAppearance.\n    filter_operator: contains | equals | notContains | notEquals |\n        includingRegex | excludingRegex (RE2; \"\\bsage\\b\" matches the\n        word \"sage\" but not \"message\").\n    filter_expression: value to filter on.\n    response_format: `markdown` (default) | `csv` | `json`.\n    filter_groups: Several AND filters at once (see `gsc_query`); combined\n        with the single filter_* filter when both are given.\n    data_state: final (default) | all.\n    aggregation_type: auto | byPage | byProperty.\n    fetch_all / max_rows: page through every row up to max_rows.\n    save_to_file: Absolute .csv/.json path; writes all rows, returns a summary.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "start_date": {
+     "default": null,
+     "title": "Start Date",
+     "type": "string"
+    },
+    "end_date": {
+     "default": null,
+     "title": "End Date",
+     "type": "string"
+    },
+    "dimensions": {
+     "default": "query",
+     "title": "Dimensions",
+     "type": "string"
+    },
+    "search_type": {
+     "default": "WEB",
+     "title": "Search Type",
+     "type": "string"
+    },
+    "row_limit": {
+     "default": 100,
+     "title": "Row Limit",
+     "type": "integer"
+    },
+    "start_row": {
+     "default": 0,
+     "title": "Start Row",
+     "type": "integer"
+    },
+    "sort_by": {
+     "default": "clicks",
+     "title": "Sort By",
+     "type": "string"
+    },
+    "sort_direction": {
+     "default": "descending",
+     "title": "Sort Direction",
+     "type": "string"
+    },
+    "filter_dimension": {
+     "default": null,
+     "title": "Filter Dimension",
+     "type": "string"
+    },
+    "filter_operator": {
+     "default": "contains",
+     "title": "Filter Operator",
+     "type": "string"
+    },
+    "filter_expression": {
+     "default": null,
+     "title": "Filter Expression",
+     "type": "string"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "filter_groups": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Filter Groups"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "aggregation_type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Aggregation Type"
+    },
+    "fetch_all": {
+     "default": false,
+     "title": "Fetch All",
+     "type": "boolean"
+    },
+    "max_rows": {
+     "default": 100000,
+     "title": "Max Rows",
+     "type": "integer"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_get_advanced_search_analyticsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_compare_search_periods",
+  "description": "Compare GSC analytics between two time periods (period 2 minus period 1).\n\nArgs:\n    site_url: GSC site URL (exact match).\n    period1_start / period1_end: Earlier period (YYYY-MM-DD).\n    period2_start / period2_end: Later period (YYYY-MM-DD).\n    dimensions: Dimensions to group by (default: query).\n    limit: Number of top-N results to return after the diff (default 10).\n    days: Instead of dates: period 2 = the last N days of final data,\n        period 1 = the N days before it (equal length, both final).\n    data_state: final (default) | all.\n    upstream_row_limit: Per-period rows pulled from GSC before the\n        join (default 500; clamped to [1, 25000]). A row missing from a\n        period that hit this cap is reported as null (unknown), not 0;\n        raise this if long-tail queries aren't matching between periods.\n    response_format: `markdown` (default) | `csv` | `json`.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "period1_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period1 Start"
+    },
+    "period1_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period1 End"
+    },
+    "period2_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period2 Start"
+    },
+    "period2_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period2 End"
+    },
+    "dimensions": {
+     "default": "query",
+     "title": "Dimensions",
+     "type": "string"
+    },
+    "limit": {
+     "default": 10,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Days"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "upstream_row_limit": {
+     "default": 500,
+     "title": "Upstream Row Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_compare_search_periodsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_search_by_page_query",
+  "description": "Break down GSC queries for a single page. Pick me when you already\nknow which URL you want to analyse; use `gsc_get_search_analytics` for\na property-wide overview or `gsc_get_advanced_search_analytics` for\nfiltered/paginated analytics.\n\nArgs:\n    site_url: GSC site URL (exact match).\n    page_url: Full page URL (scheme + host + path) matching the GSC\n        `page` dimension exactly.\n    days: The last N days of final data (default 28, like the GSC UI),\n        ending on meta.latest_final_date (Pacific Time).\n    row_limit: Max query rows (default 20; clamped to [1, 25000]).\n        Raise to 500–1000 on pages ranking for many queries. The page\n        total (a query-less call) and the unattributed share — traffic\n        no returned query row accounts for, mostly anonymised queries —\n        are always reported.\n    response_format: \"markdown\" (default, compact) or \"json\"\n        (structured; parseable for downstream code).\n    include_summary: json-only. When None (default), the\n        `summary` block is included when `row_limit > 50` and\n        omitted below (the summary is misleading when many rows\n        are capped). Pass True to force-include or False to\n        force-omit.\n    start_date / end_date: Explicit YYYY-MM-DD window (overrides days).\n    data_state: final (default) | all.\n    sort_by: clicks | impressions | ctr | position, sorted over the\n        page's full query set (default: the API's clicks order).\n    sort_direction: ascending | descending.\n    fetch_all: return every query row for the page, not just row_limit.\n\nReturns:\n    markdown mode (default): str table with a window line, a TOTAL row\n    over returned queries, then the page total and unattributed share.\n    json mode: dict with keys `ok, tool, site_url, page_url, days,\n    row_limit, total_rows_returned, possibly_truncated, queries, meta`.\n    `summary` key is included per the `include_summary` rule above;\n    when present it holds\n    `{total_clicks, total_impressions, average_position\n    (impression-weighted), average_ctr}`.\n    On error: an error envelope in json mode, or a string prefixed\n    `\"Error retrieving page query data: ...\"` in markdown mode.\n    Invalid response_format always returns a string error\n    (conservative default).\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "page_url": {
+     "title": "Page Url",
+     "type": "string"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "row_limit": {
+     "default": 20,
+     "title": "Row Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "include_summary": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Include Summary"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "sort_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Sort By"
+    },
+    "sort_direction": {
+     "default": "descending",
+     "title": "Sort Direction",
+     "type": "string"
+    },
+    "fetch_all": {
+     "default": false,
+     "title": "Fetch All",
+     "type": "boolean"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "page_url"
+   ],
+   "title": "gsc_get_search_by_page_queryArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_landing_page_summary",
+  "description": "Compact top-N landing pages for a GSC property with striking-distance\nand high-impression/low-CTR flags. Returns a dict (~2k tokens) so\ncallers can ingest many pages without blowing context. Makes 2 API\ncalls (site totals + top-N rows).\n\nArgs:\n    site_url: GSC site URL (exact match; `sc-domain:example.com` for\n        domain properties).\n    start_date: Window start. Accepts 'today', 'yesterday',\n        'Ndaysago', or YYYY-MM-DD (Pacific Time). Default: the last\n        `days` days of final data.\n    end_date: Window end, same format (default: latest final date).\n    top_n: Number of landing pages (default 25).\n    striking_distance_range: [min, max] position band for the\n        striking-distance flag (default (11.0, 20.0)). Must be\n        finite with min <= max.\n    high_impression_min: Min impressions for the high-impression/\n        low-CTR flag (default 500).\n    low_ctr_ratio: CTR below site_avg_ctr * this ratio flags the\n        page (default 0.5).\n    country: Optional ISO-3166 country filter (e.g. 'gbr').\n    device: Optional 'DESKTOP' | 'MOBILE' | 'TABLET' filter.\n    days: Window length when no dates are given (default 90).\n    data_state: final (default) | all.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "top_n": {
+     "default": 25,
+     "title": "Top N",
+     "type": "integer"
+    },
+    "striking_distance_range": {
+     "default": [
+      11.0,
+      20.0
+     ],
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "title": "Striking Distance Range",
+     "type": "array"
+    },
+    "high_impression_min": {
+     "default": 500,
+     "title": "High Impression Min",
+     "type": "integer"
+    },
+    "low_ctr_ratio": {
+     "default": 0.5,
+     "title": "Low Ctr Ratio",
+     "type": "number"
+    },
+    "country": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Country"
+    },
+    "device": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Device"
+    },
+    "days": {
+     "default": 90,
+     "title": "Days",
+     "type": "integer"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_get_landing_page_summaryArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_compare_periods_landing_pages",
+  "description": "Landing-page period-vs-period diff with decay_flag for content-rot\ndetection. Fetches every page row for each period (one call per 25k\nrows), joins on page URL, sorts by a chosen delta column (B − A). Use\n`sort_by='clicks_delta'` + `sort_direction='asc'` for decayers\n(default); `desc` for risers.\n\nArgs:\n    site_url: GSC site URL.\n    period_a_start / period_a_end: Earlier window; accepts 'today',\n        'yesterday', 'Ndaysago', or YYYY-MM-DD.\n    period_b_start / period_b_end: Later window, same format.\n    min_impressions: Keep rows where period_a OR period_b\n        impressions >= this (default 100).\n    limit: Max rows after sorting (default 50).\n    decay_threshold_pct: clicks_pct threshold for decay_flag\n        (default -0.20 = 20% click drop; flag also requires\n        position to have worsened).\n    sort_by: `clicks_delta`, `clicks_pct`, `impressions_delta`,\n        `impressions_pct`, `position_delta`, or `ctr_delta`.\n    sort_direction: 'asc' or 'desc' (case-insensitive).\n    days: Instead of dates: B = the last N days of final data, A = the\n        N days before it (equal length, both final).\n    data_state: final (default) | all.\n    max_rows: Per-period page-row cap (default 100000). A page missing\n        from a capped period is reported with null metrics, not 0.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "period_a_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period A Start"
+    },
+    "period_a_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period A End"
+    },
+    "period_b_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period B Start"
+    },
+    "period_b_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period B End"
+    },
+    "min_impressions": {
+     "default": 100,
+     "title": "Min Impressions",
+     "type": "integer"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "decay_threshold_pct": {
+     "default": -0.2,
+     "title": "Decay Threshold Pct",
+     "type": "number"
+    },
+    "sort_by": {
+     "default": "clicks_delta",
+     "title": "Sort By",
+     "type": "string"
+    },
+    "sort_direction": {
+     "default": "asc",
+     "title": "Sort Direction",
+     "type": "string"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Days"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "max_rows": {
+     "default": 100000,
+     "title": "Max Rows",
+     "type": "integer"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_compare_periods_landing_pagesArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_list_sitemaps_enhanced",
+  "description": "List submitted sitemaps for a GSC property with submission +\ndownload timestamps, type, URL counts, and error/warning totals.\nPick me for the detailed table; use `gsc_get_sitemaps` for a compact\nValid/Has-errors summary.\n\nArgs:\n    site_url: GSC site URL (exact match).\n    sitemap_index: Optional sitemap-index URL to list its children.\n    response_format: `markdown` (default) | `csv` | `json`.\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "sitemap_index": {
+     "default": null,
+     "title": "Sitemap Index",
+     "type": "string"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_list_sitemaps_enhancedArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_sitemap_details",
+  "description": "\nGet detailed information about a specific sitemap.\n\nArgs:\n    site_url: The URL of the site in Search Console (must be exact match)\n    sitemap_url: The full URL of the sitemap to inspect\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "sitemap_url": {
+     "title": "Sitemap Url",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "sitemap_url"
+   ],
+   "title": "gsc_get_sitemap_detailsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_submit_sitemap",
+  "description": "\nSubmit a new sitemap or resubmit an existing one to Google.\n\nArgs:\n    site_url: The URL of the site in Search Console (must be exact match)\n    sitemap_url: The full URL of the sitemap to submit\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "sitemap_url": {
+     "title": "Sitemap Url",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "sitemap_url"
+   ],
+   "title": "gsc_submit_sitemapArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_delete_sitemap",
+  "description": "Destructive: removes a sitemap from Search Console. Requires confirm=true; without it, returns what would be removed and changes nothing.\n\nArgs:\n    site_url: The URL of the site in Search Console (must be exact match)\n    sitemap_url: The full URL of the sitemap to delete\n    account_alias: Optional explicit account; omit to auto-resolve.\n    confirm: Must be true to remove the sitemap. Otherwise nothing is\n        removed, and a CONFIRMATION_REQUIRED error (JSON) names the site,\n        the sitemap and the account that would act.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "sitemap_url": {
+     "title": "Sitemap Url",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    },
+    "confirm": {
+     "default": false,
+     "title": "Confirm",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "site_url",
+    "sitemap_url"
+   ],
+   "title": "gsc_delete_sitemapArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_manage_sitemaps",
+  "description": "\nAll-in-one tool to manage sitemaps (list, get details, submit, delete).\n\nThe delete action is destructive and requires confirm=true; without it,\nit returns what would be removed and changes nothing.\n\nArgs:\n    site_url: The URL of the site in Search Console (must be exact match)\n    action: The action to perform (list, details, submit, delete)\n    sitemap_url: The full URL of the sitemap (required for details, submit, delete)\n    sitemap_index: Optional sitemap index URL for listing child sitemaps (only used with 'list' action)\n    account_alias: Optional explicit account; omit to auto-resolve.\n    confirm: Must be true for the delete action; ignored by the others.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "action": {
+     "title": "Action",
+     "type": "string"
+    },
+    "sitemap_url": {
+     "default": null,
+     "title": "Sitemap Url",
+     "type": "string"
+    },
+    "sitemap_index": {
+     "default": null,
+     "title": "Sitemap Index",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    },
+    "confirm": {
+     "default": false,
+     "title": "Confirm",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "site_url",
+    "action"
+   ],
+   "title": "gsc_manage_sitemapsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_list_accounts",
+  "description": "\nLists all configured Google accounts with their aliases, emails, and\ngranted OAuth scopes.\n\nIn v1.2.0+ there is no \"active account\" concept — routing is per-call\nvia site_url auto-resolution or an explicit account_alias argument on\nthe tool.\n\nArgs:\n    include_properties: When True, also returns each account's\n        ``properties[]`` list (site URLs it can see). Default False\n        for privacy + speed — enumerating properties across every\n        configured account can leak cross-client information and\n        requires N discovery calls. Always returns ``property_count``\n        in JSON mode (from cache if warm; null if not).\n    response_format: ``markdown`` (default) | ``json``.\n",
+  "inputSchema": {
+   "properties": {
+    "include_properties": {
+     "default": false,
+     "title": "Include Properties",
+     "type": "boolean"
+    },
+    "response_format": {
+     "default": "markdown",
+     "title": "Response Format",
+     "type": "string"
+    }
+   },
+   "title": "gsc_list_accountsArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_whoami",
+  "description": "\nDiagnostic: show which account would serve ``site_url`` without\nactually running a GSC API call. Useful for pre-flight checks in\nagent workflows that want to verify routing before an expensive\nanalytics call.\n\nReturns a JSON envelope (no markdown mode — this is a structured\ndiagnostic). On unique resolution, ``resolved_account`` names the\nalias and ``alternatives`` is empty. On ambiguous, ``resolved_account``\nis null and ``alternatives`` lists the candidates.\n\nArgs:\n    site_url: GSC property URL (exact match).\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_whoamiArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_active_account",
+  "description": "\nDEPRECATED (v1.2.0): the \"active account\" concept has been removed.\nRouting is per-call via site_url auto-resolution or explicit\n``account_alias`` argument on each tool.\n\nReturns an ``ok: false`` envelope with\n``error_code: DEPRECATED_TOOL`` so callers that forgot to update\nnotice. Use :func:`gsc_whoami` (needs a site_url) for routing\ndiagnostics, or :func:`gsc_list_accounts` for the account roster.\n",
+  "inputSchema": {
+   "properties": {},
+   "title": "gsc_get_active_accountArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_add_account",
+  "description": "\nAdds a new Google account. Opens a browser window for Google OAuth login.\n\nAfter authentication the alias is immediately available for use as\n``account_alias`` on any site_url-taking tool, or auto-resolves\nfrom site_url when that property is reachable from exactly one\nconfigured account. v1.2.0 removed the \"active account\" concept;\nrouting is per-call.\n\nThe alias ``default`` is reserved and will be rejected (it was a\nplaceholder in pre-v1.2.0 releases and is not user-facing any more).\n\nArgs:\n    alias: A short name for this account (lowercase alphanumeric and hyphens, 1-30 chars).\n           Examples: 'client-a', 'personal', 'agency-main'.\n",
+  "inputSchema": {
+   "properties": {
+    "alias": {
+     "title": "Alias",
+     "type": "string"
+    }
+   },
+   "required": [
+    "alias"
+   ],
+   "title": "gsc_add_accountArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_switch_account",
+  "description": "\nDEPRECATED (v1.2.0): state-changing account switches have been\nremoved — the class of bug this refactor exists to close off.\nRouting is now per-call via site_url auto-resolution or explicit\n``account_alias`` argument on each tool.\n\nReturns an ``ok: false`` envelope so callers that haven't updated\nnotice. The alias argument is still validated (so the error can\ndistinguish \"unknown alias\" from \"stop calling this tool\"), but no\nserver state is mutated.\n\nArgs:\n    alias: Unused; kept for call-signature compatibility with v1.1.x.\n",
+  "inputSchema": {
+   "properties": {
+    "alias": {
+     "title": "Alias",
+     "type": "string"
+    }
+   },
+   "required": [
+    "alias"
+   ],
+   "title": "gsc_switch_accountArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_remove_account",
+  "description": "Destructive: removes a Google account and its stored sign-in. Requires confirm=true; without it, returns what would be removed and changes nothing.\n\nUsing the account again needs a new Google sign-in. If the stored\nsign-in has to be left on disk (it is outside the accounts folder, or\nanother account uses it), the result says so.\n\nArgs:\n    alias: The alias of the account to remove. Use `gsc_list_accounts`\n        to see available accounts.\n    confirm: Must be true to remove the account. Otherwise nothing is\n        removed, and a CONFIRMATION_REQUIRED error (JSON) names the\n        account.\n",
+  "inputSchema": {
+   "properties": {
+    "alias": {
+     "title": "Alias",
+     "type": "string"
+    },
+    "confirm": {
+     "default": false,
+     "title": "Confirm",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "alias"
+   ],
+   "title": "gsc_remove_accountArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_page_query_profile",
+  "description": "Everything a page brief needs about one page's queries, in one call:\npage total, every query sorted by impressions, the unattributed\n(anonymised) share, non-English share (a per-query language guess —\na flag, not an assertion), brand and login share, machine-query flags\n(dominant zero-click query, operator strings like site:/+site., long\nassistant-style prompts, 10× spikes) and the position distribution.\n\nArgs:\n    site_url: GSC property. page_url: the exact page URL.\n    start_date / end_date: YYYY-MM-DD (default: the last `days` final days).\n    days: window length when no dates are given (default 28).\n    data_state: final (default) | all.\n    brand_terms / login_terms: RE2 regexes; default from site config.\n    max_rows: cap on query rows fetched.\n    save_to_file: absolute .csv/.json path for the query rows.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "page_url": {
+     "title": "Page Url",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "brand_terms": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Brand Terms"
+    },
+    "login_terms": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Login Terms"
+    },
+    "max_rows": {
+     "default": 100000,
+     "title": "Max Rows",
+     "type": "integer"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "page_url"
+   ],
+   "title": "gsc_page_query_profileArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_brand_split",
+  "description": "Branded vs non-branded (and login) clicks and impressions by month,\nweek or day. The split runs in the API (includingRegex / excludingRegex\non query), not by guessing client-side. Shares are of the property\ntotal, which also counts anonymised queries; `anonymised` is what\nneither the branded nor the non-branded pull can see.\n\nArgs:\n    site_url: GSC property.\n    start_date / end_date: YYYY-MM-DD (default: the last `days` final days).\n    granularity: month (default) | week (ISO, Monday start) | day.\n    brand_terms / login_terms: RE2 regexes (OR-ed); default from site config.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "granularity": {
+     "default": "month",
+     "title": "Granularity",
+     "type": "string"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "brand_terms": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Brand Terms"
+    },
+    "login_terms": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Login Terms"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_brand_splitArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_striking_distance",
+  "description": "Pages ranking within reach of the top (average position pos_from–\npos_to) with enough impressions, optionally only those whose CTR is\nbelow what their position should earn. Each candidate carries position,\nimpressions, clicks, CTR, expected CTR, the gap, the click upside and\nits top queries (with machine-query flags). Ordered by click upside.\n\nExpected CTR comes from `ctr_curve` in the site config when present,\nelse from the site's own median CTR at each position (meta says which).\n\nArgs:\n    exclude_urls: pages to skip (e.g. just refreshed); merged with the\n        site config's exclude_urls.\n    top_queries: queries shown per page (default 5).\n    limit: max candidates (default 50).\n    save_to_file: absolute .json path; writes the full result, returns 20 candidates.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "min_impressions": {
+     "default": 100,
+     "title": "Min Impressions",
+     "type": "integer"
+    },
+    "pos_from": {
+     "default": 4,
+     "title": "Pos From",
+     "type": "number"
+    },
+    "pos_to": {
+     "default": 20,
+     "title": "Pos To",
+     "type": "number"
+    },
+    "ctr_below_expected": {
+     "default": true,
+     "title": "Ctr Below Expected",
+     "type": "boolean"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "exclude_urls": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Exclude Urls"
+    },
+    "top_queries": {
+     "default": 5,
+     "title": "Top Queries",
+     "type": "integer"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_striking_distanceArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_movers",
+  "description": "Biggest gainers and losers between an earlier period A and a later\nperiod B (B − A), by page or query: clicks, impressions and position\ndeltas, and each row's share of the total change. Both periods are\nfetched in full; a row missing from a capped period is null, not 0.\n\nArgs:\n    period_a_* / period_b_*: YYYY-MM-DD, or pass days=N instead (B = the\n        last N final days, A = the N days before).\n    dimension: page (default) | query.\n    min_impressions: keep rows where either period reaches this.\n    top_n: gainers and losers returned each (default 20).\n    rank_by: clicks (default) | impressions | position (position ranks\n        improvement, i.e. a falling average position, as a gain).\n    save_to_file: absolute .json path; writes every compared row too.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "period_a_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period A Start"
+    },
+    "period_a_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period A End"
+    },
+    "period_b_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period B Start"
+    },
+    "period_b_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Period B End"
+    },
+    "dimension": {
+     "default": "page",
+     "title": "Dimension",
+     "type": "string"
+    },
+    "min_impressions": {
+     "default": 0,
+     "title": "Min Impressions",
+     "type": "integer"
+    },
+    "top_n": {
+     "default": 20,
+     "title": "Top N",
+     "type": "integer"
+    },
+    "rank_by": {
+     "default": "clicks",
+     "title": "Rank By",
+     "type": "string"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Days"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "max_rows": {
+     "default": 100000,
+     "title": "Max Rows",
+     "type": "integer"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_moversArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_cannibalisation",
+  "description": "Queries where two or more of the site's URLs earned impressions, with\neach URL's position, impressions, clicks and share of the query's\nimpressions. Ordered by the query's total impressions.\n\nArgs:\n    query_regex / page_regex: optional RE2 filters (e.g. \"\\\\bsage\\\\b\").\n    min_pages: URLs a query must reach to count (default 2).\n    min_impressions: per-URL impressions to count as competing (default 10).\n    limit: max queries returned (default 50).\n    collapse_fragments: merge jump-link URLs (page#section) into their\n        page first (default true) — they are one page, not competitors.\n    save_to_file: absolute .json path; writes every cannibalised query.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start Date"
+    },
+    "end_date": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End Date"
+    },
+    "query_regex": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Query Regex"
+    },
+    "page_regex": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Page Regex"
+    },
+    "min_pages": {
+     "default": 2,
+     "title": "Min Pages",
+     "type": "integer"
+    },
+    "days": {
+     "default": 28,
+     "title": "Days",
+     "type": "integer"
+    },
+    "min_impressions": {
+     "default": 10,
+     "title": "Min Impressions",
+     "type": "integer"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "collapse_fragments": {
+     "default": true,
+     "title": "Collapse Fragments",
+     "type": "boolean"
+    },
+    "data_state": {
+     "default": "final",
+     "title": "Data State",
+     "type": "string"
+    },
+    "max_rows": {
+     "default": 100000,
+     "title": "Max Rows",
+     "type": "integer"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_cannibalisationArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_sitemap_diff",
+  "description": "Compare a sitemap with the site's live pages: live 200 URLs missing\nfrom the sitemap, and sitemap URLs that redirect or 404. Fetches with a\nbrowser user agent after a control request to the home page; if the\ncontrol fails, live results are marked inconclusive. Only URLs inside\nthe property are fetched. This is the approved route for a full-sitemap\nliveness sweep: it paces itself, because bursts against a CDN-fronted\nsite (e.g. Cloudflare) trigger bot challenges.\n\nEvery result states its coverage (`coverage.summary`, e.g. \"checked 100\nof 591 sitemap URLs — PARTIAL\"); `partial` is true until every sitemap\nURL has been checked across calls (see `next_check_offset`).\n\nEach redirect is followed hop by hop and classified: `equivalent` (lands\non a comparable page), `hub` (lands on a listing page — /, /blog,\n/events, /about, plus the site config's `hub_paths` / `hub_regex`) or\n`chain` (more than one hop).\n\nArgs:\n    site_url: GSC property. sitemap_url: sitemap or sitemap index URL.\n    urls_from: `list` (pass `urls`) | `sf_session` (a Screaming Frog\n        session from gsc_load_from_sf_export; rows of `dataset` with\n        status 200 and an HTML content type count as live).\n    check_limit / check_offset: which sitemap URLs get a live check this\n        call (default the first 100; ~20 s at the polite default pace).\n        Page through a large sitemap with check_offset; `next_check_offset`\n        says where to continue.\n    classify_redirects: follow and classify each redirect (default true;\n        one paced request per hop).\n    cms_state: optional {url: state} from a CMS-aware caller (e.g.\n        \"published\", \"draft\"); redirect rows then carry `cms_state`, and\n        `published_but_redirected` when a published page is behind a\n        redirect (it stays in a CMS-generated sitemap).\n    save_to_file: absolute .json path for the full result.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "sitemap_url": {
+     "title": "Sitemap Url",
+     "type": "string"
+    },
+    "urls_from": {
+     "default": "list",
+     "title": "Urls From",
+     "type": "string"
+    },
+    "urls": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Urls"
+    },
+    "session_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Session Id"
+    },
+    "dataset": {
+     "default": "internal_all",
+     "title": "Dataset",
+     "type": "string"
+    },
+    "check_limit": {
+     "default": 100,
+     "title": "Check Limit",
+     "type": "integer"
+    },
+    "check_offset": {
+     "default": 0,
+     "title": "Check Offset",
+     "type": "integer"
+    },
+    "concurrency": {
+     "default": 3,
+     "title": "Concurrency",
+     "type": "integer"
+    },
+    "classify_redirects": {
+     "default": true,
+     "title": "Classify Redirects",
+     "type": "boolean"
+    },
+    "cms_state": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cms State"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    }
+   },
+   "required": [
+    "site_url",
+    "sitemap_url"
+   ],
+   "title": "gsc_sitemap_diffArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_recrawl_worklist",
+  "description": "Which changed URLs Google hasn't picked up yet — the list for a human\nto paste into Search Console's Request Indexing (the API cannot request\nindexing for normal pages; the Indexing API only covers JobPosting and\nBroadcastEvent). Resubmitting the sitemap also helps.\n\nPass `items` as [{url, changed_on}] (or plain URLs plus one `changed_on`).\nURLs not inspected in the last 6 hours are inspected in a background job:\nthe first call then returns status \"pending\" with a job_id — poll\ngsc_inspect_status, then call this again. A URL that failed stays in\n`unresolved` (never a silent pending); pass retry=true to re-inspect it.\n\nReasons a URL needs a request: crawled before it changed; not indexed;\nGoogle sees \"Page with redirect\" while the live URL answers 200.\nCanonical mismatches are listed separately — Request Indexing does not\nchange Google's canonical choice; the fix is on the page. The list is\nordered by the last 28 days' clicks and capped at `daily_cap`.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "items": {
+     "items": {},
+     "title": "Items",
+     "type": "array"
+    },
+    "changed_on": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Changed On"
+    },
+    "daily_cap": {
+     "default": 10,
+     "title": "Daily Cap",
+     "type": "integer"
+    },
+    "retry": {
+     "default": false,
+     "title": "Retry",
+     "type": "boolean"
+    },
+    "check_live": {
+     "default": true,
+     "title": "Check Live",
+     "type": "boolean"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url",
+    "items"
+   ],
+   "title": "gsc_recrawl_worklistArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_load_ui_export",
+  "description": "Load a Search Console UI export (.zip of CSVs, a single .csv, or .xlsx)\nfor SQL — the way to analyse data the API doesn't have, e.g. the\nGenerative AI features report (AI Overview / AI Mode). Each tab becomes a\ntable (queries, pages, countries, dates, chart, filters, …) plus a\n`meta` table (source file, date range, search type, filters). Compare\nexports get period aliases: `<metric>_a`/`_b` and, where the label names\na month, `<metric>_<mon>` / `impr_aug`-style short forms. Query with\n`gsc_query_ui_export`.\n\nArgs:\n    file_path: absolute path to the export a human downloaded.\n    report_kind: free-text label, e.g. \"generative_ai_features\".\n    session_id: reuse an id to replace a loaded session.\n",
+  "inputSchema": {
+   "properties": {
+    "file_path": {
+     "title": "File Path",
+     "type": "string"
+    },
+    "report_kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Report Kind"
+    },
+    "session_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Session Id"
+    }
+   },
+   "required": [
+    "file_path"
+   ],
+   "title": "gsc_load_ui_exportArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_query_ui_export",
+  "description": "Run one read-only SQL SELECT (SQLite dialect: CTEs, window functions\nlike LAG and RANK) against a session from `gsc_load_ui_export`.\nAnything but reading is refused (no ATTACH, PRAGMA, writes or\nextensions). Example:\n`select page, impr_aug, impr_sep from pages order by impr_aug - impr_sep desc limit 20`.\n\nArgs:\n    session_id: from gsc_load_ui_export.\n    sql: a single SELECT statement (max 20,000 characters).\n    limit: max rows returned (default 200, max 5000).\n    response_format: json (default) | csv | markdown.\n    save_to_file: absolute .csv/.json path; writes the rows, returns 20.\n",
+  "inputSchema": {
+   "properties": {
+    "session_id": {
+     "title": "Session Id",
+     "type": "string"
+    },
+    "sql": {
+     "title": "Sql",
+     "type": "string"
+    },
+    "limit": {
+     "default": 200,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "response_format": {
+     "default": "json",
+     "title": "Response Format",
+     "type": "string"
+    },
+    "save_to_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Save To File"
+    }
+   },
+   "required": [
+    "session_id",
+    "sql"
+   ],
+   "title": "gsc_query_ui_exportArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_health_check",
+  "description": "\nOne-shot diagnostic for a GSC property. Used at the start of every audit.\n\nReports permission/verification, recent data, sitemaps, and (v1.4.0)\nserver_version, latest_final_date, per-account auth status, the\ninspection quota estimate, `unknown_values` (search appearances or API\nenum values this server doesn't know — the early warning for\nAI-features API support) and `api_limits` (what the API cannot do).\n\nEach probe is wrapped independently so one failure\ndoesn't poison the rest. Manual actions and security issues are NOT\nexposed by the Search Console API v1 (confirmed — the discovery doc\nonly surfaces sites/sitemaps/searchanalytics/urlInspection), so those\nfields are returned as explicit \"not available\" stubs.\n\nArgs:\n    site_url: The GSC site URL (exact match, or sc-domain:example.com for domain properties).\n    account_alias: Optional explicit account; omit to auto-resolve.\n",
+  "inputSchema": {
+   "properties": {
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "account_alias": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Alias"
+    }
+   },
+   "required": [
+    "site_url"
+   ],
+   "title": "gsc_health_checkArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_load_from_sf_export",
+  "description": "\nLoad a Screaming Frog export folder into an in-memory session for local querying.\n\nIngests all search_console_*.csv files and (optionally) internal_all.csv,\ninternal_html.csv, internal_pdf.csv. Sessions hold only file paths and\nmetadata — rows stream from disk at query time to stay memory-safe on large\nexports. Sessions are process-local and die when the MCP server restarts.\n\nArgs:\n    sf_export_path: Absolute path to an SF export folder. The loader accepts\n        both the flat layout (CSVs at the root) and the nested layout\n        (CSVs under a `search_console/` subfolder).\n    site_url: The GSC site URL this export relates to. Echoed back in the\n        response; not validated against GSC.\n    include_internal: If True (default), also load internal_all.csv /\n        internal_html.csv / internal_pdf.csv when present. Set False to\n        skip large internal crawl files.\n    session_id: Optional explicit session id (useful for idempotent reload\n        in tests). A new id is generated if omitted.\n",
+  "inputSchema": {
+   "properties": {
+    "sf_export_path": {
+     "title": "Sf Export Path",
+     "type": "string"
+    },
+    "site_url": {
+     "title": "Site Url",
+     "type": "string"
+    },
+    "include_internal": {
+     "default": true,
+     "title": "Include Internal",
+     "type": "boolean"
+    },
+    "session_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Session Id"
+    }
+   },
+   "required": [
+    "sf_export_path",
+    "site_url"
+   ],
+   "title": "gsc_load_from_sf_exportArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_query_sf_export",
+  "description": "\nQuery a dataset previously loaded via gsc_load_from_sf_export.\n\nStreams the CSV from disk, applies filter/sort/limit, and returns matched rows.\n\nArgs:\n    session_id: Session identifier returned by gsc_load_from_sf_export.\n    dataset: Dataset name (filename without .csv, e.g. 'search_console_all',\n        'internal_all'). Must match /^[a-z0-9_]+$/ (path traversal guard).\n    filter: Optional dict keyed by column name. Values can be scalars\n        (eq match) or dicts with {\"op\": \"eq\"|\"contains\"|\"gt\"|\"lt\"|\"gte\"|\"lte\",\n        \"value\": ...}. Column names are normalized snake_case (e.g. 'address',\n        'indexability', 'word_count').\n    columns: Optional projection — return only these columns.\n    sort_by: Optional column to sort by. Numeric sort is automatic: values\n        that coerce to float sort numerically, others fall back to lex.\n    sort_direction: 'asc' or 'desc' (default 'desc').\n    limit: Max rows to return (default 100).\n    offset: Number of matched rows to skip before limit (default 0).\n\nNote on non-finite values: inf and nan in a numeric column sort into the\nnon-numeric sentinel group (always last regardless of direction), but\nremain comparable via gt/lt/gte/lte filters. If you need to exclude them\nfrom filter results, combine with a bound such as {\"op\": \"lt\", \"value\": 1e308}.\n",
+  "inputSchema": {
+   "properties": {
+    "session_id": {
+     "title": "Session Id",
+     "type": "string"
+    },
+    "dataset": {
+     "title": "Dataset",
+     "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Filter"
+    },
+    "columns": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Columns"
+    },
+    "sort_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Sort By"
+    },
+    "sort_direction": {
+     "default": "desc",
+     "title": "Sort Direction",
+     "type": "string"
+    },
+    "limit": {
+     "default": 100,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "session_id",
+    "dataset"
+   ],
+   "title": "gsc_query_sf_exportArguments",
+   "type": "object"
+  }
+ },
+ {
+  "name": "gsc_get_creator_info",
+  "description": "\nProvides information about Amin Foroutan, the creator of the MCP-GSC tool.\n",
+  "inputSchema": {
+   "properties": {},
+   "title": "gsc_get_creator_infoArguments",
+   "type": "object"
+  }
+ }
+]

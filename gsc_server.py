@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import csv
+import functools
 import heapq
 import io
 import math
@@ -137,13 +138,49 @@ import httplib2
 
 # MCP
 from mcp.server.fastmcp import FastMCP
+from pydantic_core import to_jsonable_python
 
-mcp = FastMCP("gsc-server")
 
-# FastMCP (mcp 1.3.0) does not forward a version to the lowlevel Server it
-# builds, and that Server falls back to reporting the *MCP SDK* version in the
-# handshake's serverInfo. So without this, every client -- and any handshake
-# health check -- sees the SDK version where it expects ours. Set it from our
+def _result_as_text(result: Any) -> Any:
+    """Render a tool result as mcp 1.3.0 did: compact JSON, ASCII-escaped.
+
+    Later SDKs indent it, which makes every dict result longer. Anything
+    that isn't a dict or a list is left to the SDK.
+    """
+    if isinstance(result, (list, tuple)):
+        return [_result_as_text(item) for item in result]
+    if isinstance(result, dict):
+        try:
+            return json.dumps(to_jsonable_python(result))
+        except Exception:
+            return str(result)
+    return result
+
+
+class _TextFastMCP(FastMCP):
+    """FastMCP whose tools answer in text only.
+
+    Every ``@mcp.tool()`` registers through ``add_tool``, so this is the one
+    place that keeps results as callers have always seen them: no
+    ``outputSchema``, no ``structuredContent``, whatever a tool's return
+    annotation (the SDK's default wraps even ``-> str``), and the text above.
+    """
+
+    def add_tool(self, fn, *args, **kwargs) -> None:
+        @functools.wraps(fn)
+        async def as_text(*fn_args, **fn_kwargs):
+            return _result_as_text(await fn(*fn_args, **fn_kwargs))
+
+        kwargs["structured_output"] = False
+        super().add_tool(as_text, *args, **kwargs)
+
+
+mcp = _TextFastMCP("gsc-server")
+
+# FastMCP (checked on mcp 1.30.0) does not forward a version to the lowlevel
+# Server it builds, and that Server falls back to reporting the *MCP SDK*
+# version in the handshake's serverInfo. So without this, every client -- and
+# any handshake health check -- sees the SDK version where it expects ours. Set it from our
 # own package metadata so there is a single source of truth (pyproject's
 # version). Best-effort: running straight from a source checkout with no
 # installed dist must not break startup, and a private-attribute write is the

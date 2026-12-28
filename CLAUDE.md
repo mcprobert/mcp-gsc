@@ -220,12 +220,14 @@ a centrally managed config — find out why before re-enabling anything.
 Python 3.11+ (pinned in `.python-version`). Key deps: `mcp`, `google-api-python-client`, `google-auth`, `google-auth-oauthlib` (`oauth2client` was dropped in v1.3.0). Everything added in v1.4.0 is stdlib (`sqlite3`, `zoneinfo`); v1.5.0 adds `httpx` (live fetches) and `openpyxl` (XLSX exports).
 
 `uv.lock` is the source of truth for a rebuild and pins what production runs
-(`mcp` 1.3.0 — the code relies on 1.3.0's FastMCP internals, see the
+(`mcp` 1.30.0 since v1.9.0; the code uses one FastMCP internal, see the
 handshake-version note in `gsc_server.py`). After changing dependencies, run
 `uv lock` and check that `uv sync --frozen --no-dev` into a scratch venv
-reproduces the deployed package set before promoting. Moving `mcp` past 1.3.0
-is a separate, tested change (FastMCP's structured-output wrapping changed
-in later releases; `tests/test_envelope_annotations.py` guards one part of it).
+reproduces the deployed package set before promoting. Moving `mcp` again is
+a separate, tested change: `tests/test_sdk_contract.py` compares `tools/list`
+and each kind of result over stdio with stored copies. After an intended
+change to a tool's name, description or parameters, refresh the first one
+(the command is in `tests/stdio_harness.py`).
 
 ## Response envelope convention
 
@@ -293,19 +295,16 @@ when the total is unknown) or `_coverage_rollup({...})` for several parts —
 so a partial result can never read as the whole answer. Engine-based tools
 get it from `_sa_meta` automatically.
 
-**FastMCP return-type gotcha.** `@mcp.tool()` functions must declare
-`-> Any` (or have no return annotation). Any generic type triggers
-FastMCP's structured-output path, which wraps the payload in
-`{result: {...}}` at the protocol boundary — breaking flat-envelope
-consistency for consumers even though the source returns a flat dict.
-Traps include `-> Dict[str, Any]`, `-> list[...]`, and `-> Optional[T]`
-/ `-> Union[...]` (the FastMCP docstring at `func_metadata.py:212`
-lists "list, dict, Union, etc." as the wrapping set). Safe annotations:
-`-> Any`, `-> str`, `-> int`, `-> bool`, or no annotation. Verified
-against `mcp/server/fastmcp/utilities/func_metadata.py:121-131`
-(the `wrap_output` branch). `tests/test_envelope_annotations.py` pins
-the rule — any generic annotation triggers a CI failure with a
-pointer back to this section.
+**FastMCP return-type gotcha.** Left to itself, FastMCP builds an
+`outputSchema` from a tool's return annotation and sends the result twice:
+as text, and as `structuredContent` (wrapped in `{"result": ...}` unless it
+is an object type). Since the SDK that v1.9.0 moved to, that includes a plain
+`-> str`. It also prints dicts indented, where mcp 1.3.0 printed them compact.
+`_TextFastMCP` in `gsc_server.py` switches both off for every tool, in one
+place, so callers see the flat text they always have. Register tools with
+`@mcp.tool()` as usual, make them `async`, and declare `-> Any`, `-> str` or
+nothing. `tests/test_envelope_annotations.py` and
+`tests/test_sdk_contract.py` pin this.
 
 ## Telemetry + stderr channel
 
