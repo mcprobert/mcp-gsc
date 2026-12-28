@@ -5,6 +5,18 @@ Dates are ISO-8601. Pre-1.0 minor bumps may include behaviour-breaking
 changes; see `audit/03-remediation-plan.md` for the multi-tranche plan
 these releases are executing against.
 
+## [1.6.2] — 2026-12-28 — bound the MCP SDK below 2.0
+
+No behaviour change: the server code is identical to 1.6.1.
+
+### Fixed
+
+- **The `mcp` requirement had no upper bound.** The MCP Python SDK 2.x
+  removed `mcp.server.fastmcp`, which `gsc_server.py` imports, so any install
+  that did not use `uv.lock` could pick up 2.x and fail at import.
+  `pyproject.toml` and `requirements.txt` now say `mcp>=1.3.0,<2`. The locked
+  version stays 1.3.0, and no other pin changes.
+
 ## [1.6.1] — 2026-09-29 — packaging and documentation
 
 No behaviour change: the server code is identical to 1.6.0.
